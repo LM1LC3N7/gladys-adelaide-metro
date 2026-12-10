@@ -1,0 +1,109 @@
+# TODO
+
+## Decisions
+
+- **Version 0.1.0** set by hand in package.json, the lock, the manifest and
+  `docker_image` (first release; the Release workflow takes over after).
+  SDK `^0.16.1` (latest on npm, checked 2026-12-10).
+- **Base**: gladys-mississauga-transit (the neighbour named by the lot,
+  published and reviewed APPROVED at lot 30, r1 fixes included), copied
+  whole: `src/app.js` tested outside `index.js`, `src/devices/outage.js`,
+  empty / headerless / stale alerts never "Normal", growing pause per source
+  after 429/5xx (`Retry-After` kept), bounded bodies, monotonic clock,
+  category `transport`. The template's dead code (camera, light, plug,
+  motionSensor, switchDevice, weatherStation, the template scenes, widgets and
+  weather, and their tests) is gone. `src/network.js`, `gtfs/`, the texts and
+  the tests' landmarks differ, plus the additions below.
+- **Access re-checked 2026-12-10**: `gtfs.adelaidemetro.com.au/v1/realtime/
+trip_updates` (255 KB), `service_alerts` (80 KB), `vehicle_positions` and
+  `static/latest/google_transit.zip` (17.9 MB, feed version 1727, valid
+  2026-12-04 to 2027-04-09) answer 200 without key, account or form. The API
+  description (`gtfsr-feed-v1-swagger-apigateway.yaml`, "BETA release")
+  says: trip updates "refreshed every 60 seconds", alerts "every 5 minutes".
+- **Licence**: data.sa.gov.au lists the GTFS dataset
+  (`https-gtfs-adelaidemetro-com-au`) and the real-time one
+  (`adelaide-metro-real-time-passenger-information`) under "Creative Commons
+  Attribution" (`cc-by`); the brief and the lot proposal give CC BY 4.0. The
+  attribution (source, licence URL, changes made) is in README.md,
+  docs/en.md, docs/fr.md, THIRD_PARTY_NOTICES.md (locked by a test) and in the
+  "Connected" status line (`NETWORK.attribution`). The developer page of the
+  operator's website answers 403 to the VM (not worked around): its own
+  terms, if any, are not read.
+- **No logo, no brand as a shown name** (lot 31 wave-1 lessons): the
+  developer page was not readable, and CC BY grants no trademark. Store name
+  "Adelaide Transit" (16 characters), device prefix "Adelaide – ", lines
+  device "Adelaide – Trains and trams", `NETWORK.operator` "Adelaide GTFS"
+  (the source named in messages), widget labels without the brand. "Adelaide
+  Metro" appears only in the attribution and the trademark notice; a test
+  (`test/manifest.test.js`) forbids it in the manifest texts and the network
+  names. Cover: the generated card of the sisters, without logo. The
+  repository name stays `gladys-adelaide-metro`.
+- **Stop codes ≠ stop_ids**: riders know the 5-digit `stop_code` of the sign
+  (16490 = Adelaide Railway Station), the feeds speak `stop_id` (6665); the
+  table maps one to the other. No padding (`stopCodeDigits: null`). Live check
+  2026-12-10: 11,384 of 11,384 stop time updates of the TripUpdates named a
+  stop_id of the static GTFS that carries a stop_code, and every route_id was
+  in routes.txt.
+- **Regional coaches left out** (`NETWORK.gtfs.ownAgency`, `ownNetwork()` in
+  `scripts/update-stops.mjs`): the archive carries 13 agencies; only the five
+  "Adelaide Metro (…)" ones (Rail Commissioner, Tram, SouthLink, Torrens
+  Transit, Busways) are in the real time (live check: agencies 2, 3, 4, 5, 8
+  only). Stops served only by the others (Stateliner, LinkSA, SeaLink…) and
+  their routes are dropped: 7,654 stop codes, 532 routes.
+- **Lines device**: the six train lines and the tram, ids `BEL`, `GAW`,
+  `OUTHA`, `GRNG`, `SEAFRD`, `FLNDRS`, `TRAM` (forever). A line groups its
+  route_ids (GAW = GAW, GAWC, SALIS; OUTHA = OUTHA, OSBORN, PTDOCK; SEAFRD =
+  SEAFRD, NOAR; TRAM = GLNELG, BTANIC, FESTVL). The O-Bahn busway is not a
+  line here (its routes are ordinary bus routes).
+- **Alerts header in local time** (`NETWORK.realtime.alertsTimestamp`): the
+  live alerts header is the Adelaide wall clock written as UTC (13:15:40
+  "UTC" read at 02:46:02 UTC = 13:16:02 local), while the TripUpdates header
+  and the active periods are true UTC. A header more than an hour ahead is
+  shifted back by the Adelaide offset at that instant (Intl, +10:30 / +9:30);
+  a header still more than 5 minutes ahead (`FUTURE_FEED_SECONDS`, new in
+  `src/api/lines.js`) makes every line unknown. A fixed feed (true UTC) needs
+  no change.
+- **Alerts stale after 30 min** (`alertsStaleSeconds`), not 10: the header
+  moved by 15 minutes between two reads (13:00:39 then 13:15:40), and was
+  12 minutes old once.
+- **Every live alert is a notice**: on 2026-12-10 the 73 alerts all had
+  effect UNKNOWN_EFFECT (8), no severity, cause UNKNOWN, route-only informed
+  entities, and none named a train or tram route. A real train disruption
+  would show as a notice unless the feed sets an effect or SEVERE; not
+  guessed from the title (see Next). Bodies are HTML: read as text
+  (`htmlToText`, Calgary's rule, regexes made linear with `[^<>]`).
+- **Intervals never faster than the source**: departures default 60 s,
+  minimum 60 s (`MIN_POLL_FREQUENCY` from `NETWORK.realtime.rebuildMs`,
+  `FEED_REBUILD_MS` 60 s); lines default 300 s, minimum 300 s
+  (`MIN_LINES_POLL_FREQUENCY`, `normalizePollFrequency` takes a minimum per
+  source). The brief's 30 s default yields to the rule of the open data (a
+  60 s feed read every 30 s brings nothing).
+- **Accept header** (`NETWORK.realtime.accept`): the API gateway answers
+  the protobuf only when `application/x-google-protobuf` (or `*/*` alone)
+  comes first; to the sisters' `application/x-protobuf, …` it answered the
+  same bytes base64-encoded as `application/json` (2026-12-10: 338 KB instead
+  of 254 KB, "unsupported wire type 3" in the decoder). Found by the live
+  check after the first `gi install`; locked by two tests and a mutant. A
+  base64 answer is a decode error (never "Normal").
+- **Headsigns** are destinations ("City", "Marion (continues to Glenelg)"):
+  no `tidyHeadsign` hook.
+- **Transitous** prefix `au-sa-Adelaide-Metro_` (checked live 2026-12-10:
+  real time included, `realTime: true`).
+- **Tests**: no real response is committed; fixtures are synthetic. The live
+  feeds were read from the VM to check ids, alert shapes and the header clock.
+- **Workflows**: the template's `.github/` is kept, nothing changed by hand.
+- **Dockerfile**: copies `gtfs/`, `LICENSE` and `THIRD_PARTY_NOTICES.md`.
+- **No `keywords`** in the manifest; `countries: ["AU"]` with
+  `gladys_version: ">=5.3.0"`.
+
+## Next
+
+- Mutants: `scripts/mutants.json` (30: the 20 shared ones and 10 on the
+  Adelaide additions). Run them again after a change of a guard.
+- Watch a real train or tram alert: if the feed keeps UNKNOWN_EFFECT for
+  "Buses replace trains", consider reading the title ("Bus replacement",
+  "No trains") as a disruption, like gladys-calgary-transit does.
+- If the operator fixes the alerts header to true UTC, nothing to do; if the
+  DST change shifts it by an hour, the lines show unknown for that hour.
+- Vehicle positions (`/v1/realtime/vehicle_positions`) if a "where is my bus"
+  feature is wanted.
