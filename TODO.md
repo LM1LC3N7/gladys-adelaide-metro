@@ -131,3 +131,7 @@ trip_updates` (255 KB), `service_alerts` (80 KB), `vehicle_positions` and
 - If the operator fixes the alerts header to true UTC, nothing to do.
 - Vehicle positions (`/v1/realtime/vehicle_positions`) if a "where is my bus"
   feature is wanted.
+
+## Next patch
+
+Next patch (review r3 minors): test the no-consistent-offset branch of alertsTimestamp; a clearer message than 'not updated for 60 min' during the repeated April hour.
