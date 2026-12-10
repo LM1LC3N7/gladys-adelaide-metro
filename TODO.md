@@ -70,6 +70,12 @@ trip_updates` (255 KB), `service_alerts` (80 KB), `vehicle_positions` and
   as message; the third such read in a row fails with a `userMessage`
   (`UNTRUSTED_HEADER_READS`), so the outage circuit and the status line say
   it. A fixed feed (true UTC) needs no change.
+  Review r2 I1: only the offsets consistent with the instant they imply are
+  kept (`zoneOffsetSeconds(TZ, ts - o) === o`), the older one in the repeated
+  hour. Accepted trade-off (orchestrator, review r3): in the repeated hour of
+  the April change (02:00-03:00 local) a live header reads 60 min old, so the
+  lines are `Unknown` until 03:00, once a year, rather than ever taking a feed
+  stuck an hour ago for a live one. Said in docs/en.md and docs/fr.md.
 - **Alerts stale after 30 min** (`alertsStaleSeconds`), not 10: the header
   moved by 15 minutes between two reads (13:00:39 then 13:15:40), and was
   12 minutes old once.
