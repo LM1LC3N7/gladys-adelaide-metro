@@ -208,9 +208,13 @@ export const NETWORK = {
      * it was written; anything else is kept, so a fixed feed needs no change
      * here. Around a daylight saving change, the offset of now is not the one
      * of a header written a few minutes before: of the offsets Adelaide had in
-     * the two hours around now, the one bringing the header closest to now is
-     * taken (2026-10-04 03:00: a header written at 01:55 +9:30, read at 03:05
-     * +10:30, is 10 minutes old, not 70).
+     * the two hours around now, only those coherent with the instant they
+     * imply are kept (the offset in force when that instant came). Two may
+     * remain (the repeated hour of the return to winter time): the oldest
+     * instant is taken, so a stale header is never made younger (2026-10-04
+     * 03:00: a header written at 01:55 +9:30, read at 03:05 +10:30, is 10
+     * minutes old, not 70; written at 03:10 +10:30, read at 04:30, it is 80
+     * minutes old, not 20).
      * @param {number} timestamp
      * @param {number} nowSeconds
      */
@@ -220,8 +224,11 @@ export const NETWORK = {
         .map((shift) => zoneOffsetSeconds(TIME_ZONE, nowSeconds + shift))
         .filter((offset) => offset !== null);
       if (offsets.length === 0) return timestamp;
-      const distance = (offset) => Math.abs(timestamp - offset - nowSeconds);
-      const best = offsets.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+      const coherent = [...new Set(offsets)].filter(
+        (offset) => zoneOffsetSeconds(TIME_ZONE, timestamp - offset) === offset,
+      );
+      if (coherent.length === 0) return timestamp;
+      const best = Math.max(...coherent);
       return timestamp - best;
     },
     /**

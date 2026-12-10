@@ -140,6 +140,11 @@ test('a stale alerts header: "Inconnu" with its cause, then the outage in the st
     assert.ok((await poll(gladys, LINES_ID)) instanceof Error);
   }
   assert.match(describeStatus(gladys, config).message.fr, /flux des alertes.*60 min/);
+  // The cause stays on every line (review r2, M-e), not only in the status line.
+  for (const line of ['GAW', 'BEL']) {
+    assert.equal(lastText(gladys, `${LINES_ID}:line_${line}_status`), 'Inconnu');
+    assert.match(lastText(gladys, `${LINES_ID}:line_${line}_message`), /depuis 60 min/);
+  }
 });
 
 test('disrupted, then an empty body: no "Normal" published, no "restored" scene', async () => {
@@ -264,7 +269,7 @@ test('every created device in outage: the integration is not "connected"', async
     await poll(gladys, LINES_ID);
   }
   assert.equal(lastText(gladys, `${LINES_ID}:line_GAW_status`), 'Inconnu');
-  assert.equal(lastText(gladys, `${LINES_ID}:line_GAW_message`), '');
+  assert.match(lastText(gladys, `${LINES_ID}:line_GAW_message`), /a mal répondu/);
   const status = describeStatus(gladys, config);
   assert.equal(status.connected, false);
   assert.match(status.message.en, /Every device shows/);

@@ -75,6 +75,9 @@ test('the line card is valid, and truncates a long message to the budget', async
     status.items.map((item) => item.color),
     NETWORK.lines.map((line) => (line.id === 'GAW' ? 'danger' : 'success')),
   );
+  // The title is the localized name of the card, never "[object Object]".
+  const title = content.components.find((component) => component.variant === 'heading');
+  assert.deepEqual(title.text, NETWORK.linesName);
   // No bike share in Adelaide: no bike card.
   assert.deepEqual(Object.keys(WIDGETS).sort(), ['departures', 'line_status']);
 });

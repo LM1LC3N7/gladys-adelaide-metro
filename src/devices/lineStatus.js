@@ -113,15 +113,19 @@ export function createLineStatusBlueprint() {
       return fetchLineStatus(config);
     },
 
-    /** Every line "unknown", no message: published once by an outage. */
-    outageStates(gladys, config) {
+    /**
+     * Every line "unknown", with the cause of the outage as its message when
+     * the failure has one (an alerts header gone stale): published once.
+     */
+    outageStates(gladys, config, err) {
+      const cause = err?.userMessage?.[config.language] ?? err?.userMessage?.en ?? '';
       const ids = gladys.externalIds(DEVICE_TYPE, PLATFORM_ID);
       return LINES.flatMap((line) => [
         {
           device_feature_external_id: ids.feature(statusFeatureKey(line.id)),
           text: STATUS_LABELS[LINE_STATUS.UNKNOWN][config.language],
         },
-        { device_feature_external_id: ids.feature(messageFeatureKey(line.id)), text: '' },
+        { device_feature_external_id: ids.feature(messageFeatureKey(line.id)), text: cause },
       ]);
     },
 

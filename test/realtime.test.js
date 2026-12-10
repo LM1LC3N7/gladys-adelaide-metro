@@ -19,7 +19,12 @@ import {
   FEED_REBUILD_MS,
   DEAD_FEED_SECONDS,
 } from '../src/api/realtime.js';
-import { clearPollSchedule, dueForRead, readFloorMs } from '../src/devices/pollSchedule.js';
+import {
+  clearPollSchedule,
+  dueForRead,
+  readFailed,
+  readFloorMs,
+} from '../src/devices/pollSchedule.js';
 import { GtfsRealtimeDecodeError } from '../src/api/gtfsRealtime.js';
 import { NETWORK } from '../src/network.js';
 import { encodeFeed } from './helpers/gtfsRealtimeEncoder.js';
@@ -414,4 +419,44 @@ test('devices added one after the other, or at once, cost one read of the feed',
     getTripUpdates(config, { now: NOW_MS, mono: 0, stops: [first, other] }),
   ]);
   assert.equal(calls.length, 2);
+});
+
+// --- Review r2: M-b, M-c, M-d --------------------------------------------------
+
+test('a failed read is tried again after a minute, never at the full interval', () => {
+  for (const intervalMs of [60_000, 300_000]) {
+    clearPollSchedule();
+    assert.equal(dueForRead('k', intervalMs, 0), true);
+    readFailed('k', intervalMs, 0);
+    assert.equal(dueForRead('k', intervalMs, 54_999), false, `${intervalMs}: too soon`);
+    assert.equal(dueForRead('k', intervalMs, 55_000), true, `${intervalMs}: a minute later`);
+  }
+  clearPollSchedule();
+});
+
+test('the cached feed is not served to another API key', async () => {
+  const calls = stubFetch({ [FEED]: feed() });
+  await getTripUpdates({ ...config, api_key: 'one' }, { now: NOW_MS, mono: 0 });
+  await getTripUpdates({ ...config, api_key: 'one' }, { now: NOW_MS + 1000, mono: 1000 });
+  assert.equal(calls.length, 1);
+  await getTripUpdates({ ...config, api_key: 'two' }, { now: NOW_MS + 2000, mono: 2000 });
+  assert.equal(calls.length, 2);
+  // Nor does it stand in for a broken feed read under another key.
+  restoreFetch();
+  stubFetch({ [FEED]: new Uint8Array(0) });
+  await assert.rejects(
+    getTripUpdates({ ...config, api_key: 'three' }, { now: NOW_MS + 90_000, mono: 90_000 }),
+    GtfsRealtimeDecodeError,
+  );
+});
+
+test('the last good read stands in for a broken feed for 5 minutes, not longer', async () => {
+  let served = feed();
+  stubFetch({ [FEED]: () => served });
+  const [stop] = config.watched.stops;
+  await fetchDepartures(config, stop, { now: NOW_MS, mono: 0 });
+  served = new Uint8Array(0);
+  const at = (ms) => fetchDepartures(config, stop, { now: NOW_MS, mono: ms });
+  assert.equal((await at(299_000)).length, 2);
+  await assert.rejects(at(301_000), GtfsRealtimeDecodeError);
 });

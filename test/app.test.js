@@ -12,10 +12,11 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { createFakeGladys } from './helpers/fakeGladys.js';
 import { restoreFetch, stubFetch } from './helpers/stubFetch.js';
-import { alertsFeed } from './helpers/fixtures.js';
+import { alertsFeed, lineAlert } from './helpers/fixtures.js';
 import { encodeFeed } from './helpers/gtfsRealtimeEncoder.js';
 import { refreshCreatedDevices, stopRefreshLoop } from '../src/devices/refreshLoop.js';
 import { normalizeConfig } from '../src/config.js';
+import { fetchLineStatus, LINE_STATUS } from '../src/api/lines.js';
 import { clearPollSchedule } from '../src/devices/pollSchedule.js';
 import { clearStateCache } from '../src/devices/stateCache.js';
 import { clearReadings } from '../src/devices/readings.js';
@@ -274,4 +275,25 @@ test('a refresh tick finding the previous one still running reads nothing', asyn
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('a configuration change forgets the doubtful alerts headers counted (review r2, M-a)', async () => {
+  const gladys = wiredGladys();
+  feeds();
+  createApp({ gladys, logger: silent, pauses: pauses(), timers: manualTimers() });
+  await gladys.handlers.events.connected();
+  await until(() => gladys.published.length > 0, 'the first read published');
+  restoreFetch();
+  const nowMs = Date.now();
+  const header = Math.floor(nowMs / 1000) - 3600;
+  stubFetch({ [ALERTS]: alertsFeed([lineAlert('GAW')], header) });
+  const config = normalizeConfig(RAW_CONFIG);
+  // Two doubtful reads in a row: one more would fail.
+  await fetchLineStatus(config, { now: nowMs });
+  await fetchLineStatus(config, { now: nowMs });
+  await gladys.handlers.configUpdated({ ...RAW_CONFIG, max_departures: 2 });
+  restoreFetch();
+  stubFetch({ [ALERTS]: alertsFeed([lineAlert('GAW')], header) });
+  const status = await fetchLineStatus(config, { now: nowMs });
+  assert.equal(status.lines[0].status, LINE_STATUS.UNKNOWN);
 });

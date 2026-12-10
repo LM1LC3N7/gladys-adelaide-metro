@@ -209,7 +209,7 @@ async function publishOutage(gladys, blueprint, config, err) {
   forgetSceneReading(blueprint.key);
   if (typeof blueprint.outageStates !== 'function') return;
   try {
-    const updates = changedStates(blueprint.outageStates(gladys, config));
+    const updates = changedStates(blueprint.outageStates(gladys, config, err));
     if (updates.length > 0) {
       await publishDeviceStates(gladys, blueprint.deviceExternalId(gladys), updates);
     }

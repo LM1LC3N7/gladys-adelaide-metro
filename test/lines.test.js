@@ -231,9 +231,48 @@ test('around every Adelaide clock change, a header 0 to 15 min old reads as it i
         const written = read - age;
         // The local wall clock of the writer, as if it were UTC.
         const local = written + zoneOffsetSeconds(TIME_ZONE, written);
-        assert.equal(alertsTimestamp(local, read), written, `${name}, read ${read}, age ${age}`);
+        // The repeated hour after the return to winter time (02:00-03:00 local
+        // twice): both instants fit, the oldest is taken, never a younger one.
+        const repeated = written >= change && written < change + 3600 && name.includes('back');
+        assert.equal(
+          alertsTimestamp(local, read),
+          repeated ? written - 3600 : written,
+          `${name}, read ${read}, age ${age}`,
+        );
         // A feed fixed to true UTC is kept as it is.
         assert.equal(alertsTimestamp(written, read), written, `${name} UTC, age ${age}`);
+      }
+    }
+  }
+});
+
+test('a frozen header written near a clock change is never made younger (review r2, I1)', async () => {
+  const { alertsTimestamp } = NETWORK.realtime;
+  // As fetchLineStatus judges it: 30 min old at most, 5 min ahead at most.
+  const live = (ts, read) => read - ts <= 30 * 60 && ts - read <= 5 * 60;
+  for (const [name, change] of SWITCHES) {
+    for (let written = change - 15 * 60; written <= change + 15 * 60; written += 5 * 60) {
+      const header = written + zoneOffsetSeconds(TIME_ZONE, written);
+      const repeated = written >= change && written < change + 3600 && name.includes('back');
+      for (let age = 0; age <= 180 * 60; age += 5 * 60) {
+        const read = written + age;
+        const ts = alertsTimestamp(header, read);
+        const where = `${name}, written ${written - change} s from the change, age ${age / 60} min`;
+        // Alive if and only if 30 min old at most, but for the repeated hour,
+        // which cannot be told from the hour before (the oldest is kept).
+        if (!repeated) assert.equal(live(ts, read), age <= 30 * 60, where);
+        else assert.ok(!live(ts, read) || age <= 30 * 60, where);
+        // Never younger than it is: a header judged live is one that is.
+        if (live(ts, read)) assert.ok(age <= 30 * 60 || repeated, where);
+      }
+      // The whole read, on a few ages: a frozen header is never "Normal" past 30 min.
+      for (const age of [20 * 60, 40 * 60, 60 * 60, 80 * 60]) {
+        clearLineStatusMemory();
+        restoreFetch();
+        stubFetch({ [ALERTS]: alertsFeed([lineAlert('GAW')], header) });
+        const status = await fetchLineStatus(normalizeConfig(), { now: (written + age) * 1000 });
+        if (age > 30 * 60)
+          assert.equal(statuses(status).GAW, LINE_STATUS.UNKNOWN, `${name} ${age}`);
       }
     }
   }
