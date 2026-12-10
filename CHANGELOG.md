@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-10
+
 ### Added
 
 - First version, derived from gladys-mississauga-transit (the code base shared
@@ -29,4 +31,5 @@ the notes of the version's GitHub Release.
   6 hours, `Retry-After` kept), saved in `/data`; bounded response bodies; the
   configuration read again on `connected` until Gladys answers.
 
-[Unreleased]: https://github.com/LM1LC3N7/gladys-adelaide-metro/commits/main
+[Unreleased]: https://github.com/LM1LC3N7/gladys-adelaide-metro/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LM1LC3N7/gladys-adelaide-metro/releases/tag/v0.1.1

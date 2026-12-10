@@ -1,6 +1,6 @@
 {
   "name": "gladys-adelaide-metro",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Gladys Assistant external integration for the Adelaide public transport network (South Australia): next bus, train and tram departures in real time and train and tram line status. Unofficial.",
   "type": "module",
