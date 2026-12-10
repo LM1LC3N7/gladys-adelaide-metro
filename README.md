@@ -14,7 +14,7 @@ Discover tab, named the way people know them ("Adelaide – Stop D North Tce -
 North side (281 → Paradise)").
 
 **Unofficial**: not affiliated with, nor endorsed by, Adelaide Metro or the
-Government of South Australia. Adelaide Metro and its logo are trademarks of
+Government of South Australia. Adelaide Metro and its logo are or may be trademarks of
 the Government of South Australia; no logo is used, and the brand names
 nothing the integration shows (store entry, devices, widgets, messages): it
 only names the source of the data.
@@ -108,7 +108,7 @@ for the architecture and the conventions.
   keeps the numbers, names and positions of the stops only and leaves out the
   stops served only by the regional coaches; alert bodies are converted from
   HTML to text. Provided "as is", without warranty; no endorsement implied.
-- Adelaide Metro and its logo are trademarks of the Government of South
+- Adelaide Metro and its logo are or may be trademarks of the Government of South
   Australia; this integration is unofficial, not affiliated with nor endorsed
   by it.
 - Directions and stop descriptions: [Transitous](https://transitous.org/sources/)

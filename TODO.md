@@ -49,7 +49,8 @@ trip_updates` (255 KB), `service_alerts` (80 KB), `vehicle_positions` and
   "Adelaide Metro (…)" ones (Rail Commissioner, Tram, SouthLink, Torrens
   Transit, Busways) are in the real time (live check: agencies 2, 3, 4, 5, 8
   only). Stops served only by the others (Stateliner, LinkSA, SeaLink…) and
-  their routes are dropped: 7,654 stop codes, 532 routes.
+  their routes are dropped: the table keeps 7,654 stop codes (of the 9,118
+  stops of the archive, about 1,460 left out) and 532 routes of 688.
 - **Lines device**: the six train lines and the tram, ids `BEL`, `GAW`,
   `OUTHA`, `GRNG`, `SEAFRD`, `FLNDRS`, `TRAM` (forever). A line groups its
   route_ids (GAW = GAW, GAWC, SALIS; OUTHA = OUTHA, OSBORN, PTDOCK; SEAFRD =
@@ -59,10 +60,16 @@ trip_updates` (255 KB), `service_alerts` (80 KB), `vehicle_positions` and
   live alerts header is the Adelaide wall clock written as UTC (13:15:40
   "UTC" read at 02:46:02 UTC = 13:16:02 local), while the TripUpdates header
   and the active periods are true UTC. A header more than an hour ahead is
-  shifted back by the Adelaide offset at that instant (Intl, +10:30 / +9:30);
-  a header still more than 5 minutes ahead (`FUTURE_FEED_SECONDS`, new in
-  `src/api/lines.js`) makes every line unknown. A fixed feed (true UTC) needs
-  no change.
+  shifted back by the Adelaide offset (Intl, +10:30 / +9:30) of the instant
+  it was written: of the offsets of now and now ± 2 h, the one bringing the
+  header closest to now (review r1 I1: the offset of now alone made every
+  header written before a DST change "Unknown" for up to 15 min). Tested
+  around 2026-10-04, 2027-04-04 and 2027-10-03, headers 0 to 15 min old,
+  local and true UTC. A header still more than 5 minutes ahead
+  (`FUTURE_FEED_SECONDS`) or stale makes every line unknown, with the cause
+  as message; the third such read in a row fails with a `userMessage`
+  (`UNTRUSTED_HEADER_READS`), so the outage circuit and the status line say
+  it. A fixed feed (true UTC) needs no change.
 - **Alerts stale after 30 min** (`alertsStaleSeconds`), not 10: the header
   moved by 15 minutes between two reads (13:00:39 then 13:15:40), and was
   12 minutes old once.
@@ -96,6 +103,18 @@ trip_updates` (255 KB), `service_alerts` (80 KB), `vehicle_positions` and
 - **No `keywords`** in the manifest; `countries: ["AU"]` with
   `gladys_version: ">=5.3.0"`.
 
+- **Review r1 (cadence and feeds)**: the poll schedule tolerates a tenth of
+  the interval but at most 5 s (`readFloorMs`: 60 s -> 55 s, 300 s -> 295 s,
+  no alerts read at 270 s); the TripUpdates cache lasts 1 s less than that
+  floor (`feedMaxAgeMs`, 54 s), so a tick let through always reads (no 120 s
+  gap). The cache keeps the feed bytes: a device added within the interval
+  decodes them again (one read for three devices). A TripUpdates header over
+  30 min old (`DEAD_FEED_SECONDS`) fails the read with a message; a JSON
+  answer of the gateway says so. HTML entities: typographic and numeric ones
+  read. Trademark notice worded "are or may be" (the developer page was not
+  readable). The "disrupted" trigger stays tied to the effect (no title
+  guessing until a real train alert is seen); the docs say to use "notice".
+
 ## Next
 
 - Mutants: `scripts/mutants.json` (30: the 20 shared ones and 10 on the
@@ -103,7 +122,6 @@ trip_updates` (255 KB), `service_alerts` (80 KB), `vehicle_positions` and
 - Watch a real train or tram alert: if the feed keeps UNKNOWN_EFFECT for
   "Buses replace trains", consider reading the title ("Bus replacement",
   "No trains") as a disruption, like gladys-calgary-transit does.
-- If the operator fixes the alerts header to true UTC, nothing to do; if the
-  DST change shifts it by an hour, the lines show unknown for that hour.
+- If the operator fixes the alerts header to true UTC, nothing to do.
 - Vehicle positions (`/v1/realtime/vehicle_positions`) if a "where is my bus"
   feature is wanted.

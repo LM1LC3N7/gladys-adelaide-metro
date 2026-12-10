@@ -116,13 +116,13 @@
   {
     "name": "feed cache aged on the wall clock",
     "file": "src/api/realtime.js",
-    "from": "mono - feedCache.mono < maxAgeMs",
-    "to": "now - feedCache.at < maxAgeMs"
+    "from": "mono - feedCache.mono < feedMaxAgeMs(config)",
+    "to": "now - feedCache.at < feedMaxAgeMs(config)"
   },
   {
     "name": "alerts header in Adelaide time not shifted back",
     "file": "src/network.js",
-    "from": "return offset === null ? timestamp : timestamp - offset;",
+    "from": "return timestamp - best;",
     "to": "return timestamp;"
   },
   {
@@ -178,5 +178,83 @@
     "file": "src/api/realtime.js",
     "from": "NETWORK.realtime.accept ??",
     "to": "undefined ??"
+  },
+  {
+    "name": "alerts header offset of now only, not of when it was written",
+    "file": "src/network.js",
+    "from": "const offsets = [-7200, 0, 7200]",
+    "to": "const offsets = [0]"
+  },
+  {
+    "name": "untrusted alerts header without its cause",
+    "file": "src/api/lines.js",
+    "from": "lines: unknownLines(userMessage[language] ?? userMessage.en)",
+    "to": "lines: unknownLines()"
+  },
+  {
+    "name": "untrusted alerts header never fails the read",
+    "file": "src/api/lines.js",
+    "from": "if (untrustedHeaderReads >= UNTRUSTED_HEADER_READS)",
+    "to": "if (false)"
+  },
+  {
+    "name": "untrusted alerts headers never forgotten",
+    "file": "src/api/lines.js",
+    "from": "    untrustedHeaderReads = 0;\n    feed.timestamp",
+    "to": "    feed.timestamp"
+  },
+  {
+    "name": "TripUpdates cache outlives the poll schedule (120 s reads)",
+    "file": "src/api/realtime.js",
+    "from": "FEED_REBUILD_MS)) - 1_000;",
+    "to": "FEED_REBUILD_MS)) + 5_000;"
+  },
+  {
+    "name": "tick tolerance a tenth of any interval (alerts at 270 s)",
+    "file": "src/devices/pollSchedule.js",
+    "from": "Math.min(intervalMs * TOLERANCE_RATIO, TICK_SLACK_MS)",
+    "to": "intervalMs * TOLERANCE_RATIO"
+  },
+  {
+    "name": "dead TripUpdates feed served",
+    "file": "src/api/realtime.js",
+    "from": "nowSeconds - feed.timestamp > DEAD_FEED_SECONDS",
+    "to": "false"
+  },
+  {
+    "name": "JSON answer decoded as protobuf",
+    "file": "src/api/realtime.js",
+    "from": "/json/i.test(",
+    "to": "/never-json/i.test("
+  },
+  {
+    "name": "a read in flight not shared with other stops",
+    "file": "src/api/realtime.js",
+    "from": "!fresh && feedInFlight?.apiKey === apiKey ? feedInFlight.promise : null",
+    "to": "null"
+  },
+  {
+    "name": "the cached feed not decoded again for a new device",
+    "file": "src/api/realtime.js",
+    "from": "feedCache?.apiKey === apiKey && mono",
+    "to": "feedCache?.apiKey === apiKey && feedCache.decoded.has(stopIds.join(',')) && mono"
+  },
+  {
+    "name": "numeric HTML entities not read",
+    "file": "src/network.js",
+    "from": "if (numeric) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "alert HTML not cut before the regexes",
+    "file": "src/network.js",
+    "from": ".slice(0, MAX_ALERT_HTML)",
+    "to": ""
+  },
+  {
+    "name": "NO_EFFECT alerts counted",
+    "file": "src/api/lines.js",
+    "from": "if (alert.effect === ALERT_EFFECT.NO_EFFECT) continue;",
+    "to": ""
   }
 ]

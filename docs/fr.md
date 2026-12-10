@@ -134,7 +134,9 @@ marquait chaque alerte d’un effet inconnu et sans gravité : ses alertes
 s’affichent alors comme des avis, pas des perturbations. Les alertes qui ne
 visent qu’un arrêt ne changent pas l’état d’une ligne. `Inconnu` : le flux des
 alertes a plus de 30 minutes (son en-tête avance par pas de 15 minutes), est
-daté dans le futur, ou n’a pas pu être lu depuis un moment.
+daté dans le futur, ou n’a pas pu être lu depuis un moment ; le message de
+chaque ligne en donne alors la cause et, après trois lectures de suite, l’état
+de l’intégration le dit aussi.
 
 ## Scènes
 
@@ -144,7 +146,9 @@ daté dans le futur, ou n’a pas pu être lu depuis un moment.
   Exemple : « quand la 281 est à 5 minutes, allumer l’entrée ».
 - **État d’une ligne modifié** : une ligne est perturbée, revient à la
   normale, ou reçoit un avis. Exemple : « si la ligne de Gawler a un avis,
-  m’envoyer un message ».
+  m’envoyer un message ». Tant que le flux marque ses alertes d’un effet
+  inconnu (cas de décembre 2026), une ligne ne passe jamais `Perturbé` :
+  fondez vos scènes sur `Avis`, dont le message porte le titre de l’alerte.
 
 **Actions :**
 
@@ -181,7 +185,7 @@ daté dans le futur, ou n’a pas pu être lu depuis un moment.
   et laisse de côté les arrêts desservis seulement par les cars régionaux ; le
   texte des alertes est lu du HTML en texte simple. Les données sont fournies
   « telles quelles », sans garantie.
-- Adelaide Metro et son logo sont des marques du gouvernement
+- Adelaide Metro et son logo sont ou peuvent être des marques du gouvernement
   d’Australie-Méridionale ; cette intégration est non officielle, ni affiliée
   ni approuvée par lui, et n’utilise aucun logo.
 - Directions et descriptions des arrêts :

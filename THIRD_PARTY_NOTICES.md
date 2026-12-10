@@ -59,6 +59,6 @@ Data sources read at run time (not distributed with this software):
 
 ## Trademarks
 
-Adelaide Metro and its logo are trademarks of the Government of South
+Adelaide Metro and its logo are or may be trademarks of the Government of South
 Australia; this integration is unofficial, not affiliated with nor endorsed by
 it. No logo is used, and the brand names nothing the integration shows.

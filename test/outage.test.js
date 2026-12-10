@@ -32,7 +32,7 @@ import { clearRealtimeCache } from '../src/api/realtime.js';
 const STALE_FEED_SECONDS = NETWORK.realtime.alertsStaleSeconds;
 import { GtfsRealtimeDecodeError } from '../src/api/gtfsRealtime.js';
 import { clearPauses } from '../src/api/http.js';
-import { fetchLineStatus, LINE_STATUS } from '../src/api/lines.js';
+import { clearLineStatusMemory, fetchLineStatus, LINE_STATUS } from '../src/api/lines.js';
 import { describeStatus } from '../src/status.js';
 import { NETWORK } from '../src/network.js';
 
@@ -79,6 +79,7 @@ beforeEach(() => {
   clearReadings();
   clearSceneMemory();
   clearRealtimeCache();
+  clearLineStatusMemory();
   clearOutages();
   setOutageListener(null);
 });
@@ -114,12 +115,31 @@ test('an alerts feed older than 30 minutes makes every line unknown, even with a
   const nowSeconds = nowMs / 1000;
   stubFetch({ [ALERTS]: alertsFeed([lineAlert('GAW')], nowSeconds - STALE_FEED_SECONDS - 1) });
   const stale = await fetchLineStatus(config, { now: nowMs });
-  assert.ok(stale.lines.every((line) => line.status === LINE_STATUS.UNKNOWN && !line.message));
+  assert.ok(
+    stale.lines.every(
+      (line) => line.status === LINE_STATUS.UNKNOWN && /plus mis à jour/.test(line.message),
+    ),
+  );
 
   restoreFetch();
   stubFetch({ [ALERTS]: alertsFeed([lineAlert('GAW')], nowSeconds - STALE_FEED_SECONDS + 30) });
   const fresh = await fetchLineStatus(config, { now: nowMs });
   assert.equal(fresh.lines.find((line) => line.id === 'GAW').status, LINE_STATUS.DISRUPTED);
+});
+
+test('a stale alerts header: "Inconnu" with its cause, then the outage in the status line', async () => {
+  const gladys = createdGladys();
+  stubFetch({ [ALERTS]: alertsFeed([lineAlert('GAW')], Math.floor(Date.now() / 1000) - 3600) });
+  assert.equal(await poll(gladys, LINES_ID), 'ok');
+  assert.equal(lastText(gladys, `${LINES_ID}:line_GAW_status`), 'Inconnu');
+  assert.match(lastText(gladys, `${LINES_ID}:line_GAW_message`), /depuis 60 min/);
+  assert.equal(await poll(gladys, LINES_ID), 'ok');
+  // From the third read in a row, the read fails: after three failures, the
+  // outage, and the status line says why.
+  for (let i = 0; i < OUTAGE_AFTER_FAILURES; i += 1) {
+    assert.ok((await poll(gladys, LINES_ID)) instanceof Error);
+  }
+  assert.match(describeStatus(gladys, config).message.fr, /flux des alertes.*60 min/);
 });
 
 test('disrupted, then an empty body: no "Normal" published, no "restored" scene', async () => {

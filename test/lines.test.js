@@ -8,13 +8,15 @@ import {
   classifyAlert,
   fetchLineStatus,
   boundMessage,
+  clearLineStatusMemory,
   isActive,
+  UNTRUSTED_HEADER_READS,
   MAX_MESSAGE,
   LINE_STATUS,
   parseAlerts,
   pickText,
 } from '../src/api/lines.js';
-import { clearRealtimeCache } from '../src/api/realtime.js';
+import { clearRealtimeCache, RealtimeApiError } from '../src/api/realtime.js';
 import { decodeAlerts } from '../src/api/gtfsRealtime.js';
 import { normalizeConfig } from '../src/config.js';
 import { htmlToText, NETWORK, TIME_ZONE, zoneOffsetSeconds } from '../src/network.js';
@@ -29,7 +31,10 @@ const statuses = (status) => Object.fromEntries(status.lines.map((line) => [line
 const read = (alerts, language = 'en') =>
   parseAlerts(decodeAlerts(alertsFeed(alerts)), { language, now: NOW_MS });
 
-beforeEach(() => clearRealtimeCache());
+beforeEach(() => {
+  clearRealtimeCache();
+  clearLineStatusMemory();
+});
 afterEach(() => restoreFetch());
 
 test('no alert: every line runs normally', () => {
@@ -145,6 +150,7 @@ test('an alerts header written in Adelaide time is read back in UTC; a future on
   const now = nowMs / 1000;
   const offset = 37_800;
   const lineAt = async (header) => {
+    clearLineStatusMemory();
     restoreFetch();
     stubFetch({ [ALERTS]: alertsFeed([lineAlert('GAW')], header) });
     const status = await fetchLineStatus(normalizeConfig(), { now: nowMs });
@@ -190,7 +196,117 @@ test('the status is read from the open alerts feed, without a key', async () => 
 test('a feed served base64-encoded (the JSON answer of the gateway) is an error, never "Normal"', async () => {
   const body = Buffer.from(alertsFeed([], NOW)).toString('base64');
   stubFetch({ [ALERTS]: { status: 200, body, headers: { 'Content-Type': 'application/json' } } });
+  await assert.rejects(fetchLineStatus(normalizeConfig(), { now: NOW_MS }), (err) => {
+    assert.ok(err instanceof RealtimeApiError);
+    assert.match(err.userMessage.fr, /JSON au lieu de GTFS-Realtime/);
+    return true;
+  });
+  // The same bytes without the JSON type still never read as "Normal".
+  restoreFetch();
+  stubFetch({ [ALERTS]: { status: 200, body } });
   await assert.rejects(fetchLineStatus(normalizeConfig(), { now: NOW_MS }), /Malformed|wire type/);
+});
+
+// --- Review r1: daylight saving changes, untrusted headers, entities ----------
+
+// The Adelaide changes, at 03:00 local: +9:30 -> +10:30 (2026-10-04, 2027-10-03),
+// +10:30 -> +9:30 (2027-04-04).
+const SWITCHES = [
+  ['2026-10-04 forward', Date.UTC(2026, 9, 3, 16, 30) / 1000],
+  ['2027-04-04 back', Date.UTC(2027, 3, 3, 16, 30) / 1000],
+  ['2027-10-03 forward', Date.UTC(2027, 9, 2, 16, 30) / 1000],
+];
+
+test('around every Adelaide clock change, a header 0 to 15 min old reads as it is', () => {
+  const { alertsTimestamp } = NETWORK.realtime;
+  for (const [name, change] of SWITCHES) {
+    assert.notEqual(
+      zoneOffsetSeconds(TIME_ZONE, change - 60),
+      zoneOffsetSeconds(TIME_ZONE, change + 60),
+      `${name}: no change`,
+    );
+    // Read from 20 min before the change to 20 min after, every minute.
+    for (let read = change - 20 * 60; read <= change + 20 * 60; read += 60) {
+      for (let age = 0; age <= 15 * 60; age += 30) {
+        const written = read - age;
+        // The local wall clock of the writer, as if it were UTC.
+        const local = written + zoneOffsetSeconds(TIME_ZONE, written);
+        assert.equal(alertsTimestamp(local, read), written, `${name}, read ${read}, age ${age}`);
+        // A feed fixed to true UTC is kept as it is.
+        assert.equal(alertsTimestamp(written, read), written, `${name} UTC, age ${age}`);
+      }
+    }
+  }
+});
+
+test('the day of a clock change, the lines read normally, local or true UTC header', async () => {
+  for (const [name, change] of SWITCHES) {
+    for (const [read, age] of [
+      [change + 5 * 60, 10 * 60],
+      [change + 14 * 60, 15 * 60],
+      [change - 60, 14 * 60],
+    ]) {
+      const written = read - age;
+      for (const header of [written + zoneOffsetSeconds(TIME_ZONE, written), written]) {
+        restoreFetch();
+        stubFetch({ [ALERTS]: alertsFeed([lineAlert('GAW')], header) });
+        const status = await fetchLineStatus(normalizeConfig(), { now: read * 1000 });
+        assert.equal(statuses(status).GAW, LINE_STATUS.DISRUPTED, `${name}, read ${read}`);
+        assert.equal(status.timestamp, written);
+      }
+    }
+  }
+});
+
+test('an untrusted header says why on every line, then fails after 3 reads in a row', async () => {
+  const config = normalizeConfig({ language: 'fr' });
+  const read = (header) => {
+    restoreFetch();
+    stubFetch({ [ALERTS]: alertsFeed([lineAlert('GAW')], header) });
+    return fetchLineStatus(config, { now: NOW_MS });
+  };
+  assert.equal(UNTRUSTED_HEADER_READS, 3);
+  const stale = await read(NOW - 40 * 60);
+  for (const line of stale.lines) {
+    assert.equal(line.status, LINE_STATUS.UNKNOWN);
+    assert.match(line.message, /n’est plus mis à jour depuis 40 min/);
+  }
+  const ahead = await read(NOW + 20 * 60);
+  assert.match(ahead.lines[0].message, /daté de 20 min dans le futur/);
+  await assert.rejects(read(NOW - 40 * 60), (err) => {
+    assert.ok(err instanceof RealtimeApiError);
+    assert.match(err.userMessage.en, /not been updated for 40 min/);
+    assert.match(err.userMessage.fr, /état des lignes inconnu/);
+    return true;
+  });
+  // A good header resets the count.
+  assert.equal(statuses(await read(NOW - 60)).GAW, LINE_STATUS.DISRUPTED);
+  assert.equal((await read(NOW - 40 * 60)).lines[0].status, LINE_STATUS.UNKNOWN);
+  // English when the user reads English.
+  clearLineStatusMemory();
+  restoreFetch();
+  stubFetch({ [ALERTS]: alertsFeed([], NOW - 40 * 60) });
+  const english = await fetchLineStatus(normalizeConfig(), { now: NOW_MS });
+  assert.match(english.lines[0].message, /^The Adelaide GTFS alerts feed has not been updated/);
+});
+
+test('HTML entities, named and numeric, are read; a body is cut at 20,000 characters', () => {
+  assert.equal(
+    htmlToText(
+      'a &ndash; b &mdash; &ldquo;c&rdquo; &lsquo;d&rsquo; e&hellip; f&#8217;s &#x2019; &#39;',
+    ),
+    "a – b — “c” ‘d’ e… f’s ’ '",
+  );
+  assert.equal(htmlToText('&#0; &#x110000; &bogus;'), '&#0; &#x110000; &bogus;');
+  const cut = htmlToText(`${'x'.repeat(20_000)}TAIL`);
+  assert.equal(cut.length, 20_000);
+  assert.ok(!cut.includes('TAIL'));
+});
+
+test('an alert with NO_EFFECT leaves its line running', () => {
+  const status = read([lineAlert('GAW', 'Informational only', { effect: 10, severity: 4 })]);
+  assert.equal(statuses(status).GAW, LINE_STATUS.NORMAL);
+  assert.equal(status.lines.find((line) => line.id === 'GAW').message, '');
 });
 
 test('the message of a line is bounded, cut at a word', () => {

@@ -33,6 +33,7 @@ import {
   TRIP_SCHEDULE_RELATIONSHIP,
 } from './gtfsRealtime.js';
 import { stopPlatformId } from '../config.js';
+import { readFloorMs } from '../devices/pollSchedule.js';
 import { NETWORK } from '../network.js';
 import { normalizeRoute, routeLabel, stopByCode } from './stops.js';
 import { knownStop, tidyHeadsign } from './transitous.js';
@@ -47,6 +48,12 @@ const DEPARTED_GRACE_SECONDS = 30;
 // operator's side has stalled. It is still served (it is the best information
 // there is), but the logs say so once.
 export const STALE_FEED_SECONDS = 10 * 60;
+
+// A TripUpdates header older than this is a feed that stopped: its
+// predictions are not shown as real time any more, the read fails (and the
+// outage of src/devices/outage.js says so) rather than publish a board of
+// hours-old times, or an empty one that reads "no departure".
+export const DEAD_FEED_SECONDS = 30 * 60;
 
 // The floor between two reads of the TripUpdates feed: the operator's own
 // rebuild period (Adelaide: "stop predictions are refreshed every 60
@@ -183,6 +190,17 @@ export async function readFeed(config, url, feed) {
     feed,
     NETWORK.realtime.accept ?? 'application/x-protobuf, application/octet-stream;q=0.9, */*;q=0.8',
   );
+  // A JSON answer is never a protobuf feed (the Adelaide gateway's base64
+  // form): say so rather than "unsupported wire type".
+  if (/json/i.test(response.headers.get('content-type') ?? '')) {
+    await response.body?.cancel().catch(() => {});
+    throw new RealtimeApiError(`${NETWORK.operator} ${feed} feed answered JSON, not protobuf`, {
+      userMessage: {
+        en: `${NETWORK.operator} answered in an unexpected format (JSON instead of GTFS-Realtime): the next refresh will try again.`,
+        fr: `${NETWORK.operator} a répondu dans un format inattendu (JSON au lieu de GTFS-Realtime) : le prochain rafraîchissement réessaiera.`,
+      },
+    });
+  }
   return readBody(response);
 }
 
@@ -231,11 +249,16 @@ export function redact(text, key) {
 // --- Departures --------------------------------------------------------------
 
 /**
- * The decoded feed, shared by every stop for one refresh interval.
- * @type {{ at: number, key: string, stopTimes: object[], timestamp?: number } | null}
+ * The last good read of the feed, shared by every stop for one refresh
+ * interval: its bytes, and their decoding per set of watched stop_ids. A
+ * device added within the interval decodes the same bytes again for the new
+ * set rather than read the feed again (three devices created in a second
+ * cost one read).
+ * @type {{ at: number, mono: number, apiKey: string, buffer: Uint8Array,
+ *   decoded: Map<string, object> } | null}
  */
 let feedCache = null;
-/** @type {{ key: string, promise: Promise<object> } | null} */
+/** @type {{ apiKey: string, promise: Promise<object> } | null} */
 let feedInFlight = null;
 let staleFeedReported = false;
 let missingRouteReported = false;
@@ -283,22 +306,54 @@ function watchedStopIds(stops) {
 export const STALE_FEED_MAX_MS = 5 * 60_000;
 
 /**
- * Read and decode the network feed for every watched stop.
- * @param {ReturnType<import('../config.js').normalizeConfig>} config
- * @param {{ id: string }[]} stops
+ * The feed of a cache entry decoded for a set of watched stop_ids (memoized
+ * per set). Throws GtfsRealtimeDecodeError on a corrupt feed.
+ * @param {{ at: number, mono: number, buffer: Uint8Array, decoded: Map<string, object> }} entry
+ * @param {string[]} stopIds
  */
-async function readTripUpdates(config, stops) {
-  const stopIds = watchedStopIds(stops);
+function decodedFor(entry, stopIds) {
+  const key = stopIds.join(',');
+  let feed = entry.decoded.get(key);
+  if (!feed) {
+    const decoded = decodeTripUpdates(entry.buffer, stopIds);
+    logger.debug(
+      `TripUpdates: ${entry.buffer.length} bytes, ${decoded.stopTimes.length} stop time(s) ` +
+        `for ${stopIds.length} watched stop id(s)`,
+    );
+    feed = { at: entry.at, mono: entry.mono, key, ...decoded };
+    entry.decoded.set(key, feed);
+  }
+  return feed;
+}
+
+/**
+ * Read the network feed, and decode it for the stops of the first asker (a
+ * corrupt feed fails here, before it is cached).
+ * @param {ReturnType<import('../config.js').normalizeConfig>} config
+ * @param {string[]} stopIds
+ * @param {{ now: number, mono: number }} clock
+ */
+async function readTripUpdates(config, stopIds, { now, mono }) {
   const buffer = await readFeed(config, NETWORK.realtime.tripUpdatesUrl, 'TripUpdates');
   // An empty body decodes as a feed without any trip: every board would go
   // blank.
   if (buffer.length === 0) throw new GtfsRealtimeDecodeError('empty feed');
-  const decoded = decodeTripUpdates(buffer, stopIds);
-  logger.debug(
-    `TripUpdates: ${buffer.length} bytes, ${decoded.stopTimes.length} stop time(s) ` +
-      `for ${stopIds.length} watched stop id(s)`,
-  );
-  return decoded;
+  const entry = { at: now, mono, apiKey: config.api_key, buffer, decoded: new Map() };
+  decodedFor(entry, stopIds);
+  return entry;
+}
+
+/**
+ * How long a read of the TripUpdates stands for the next asker: a little
+ * under the shortest gap the poll schedule lets two reads of a device through
+ * (`readFloorMs`, 55 s for 60 s), so a tick the schedule lets through always
+ * finds the cache expired and reads the feed — never a 60 s refresh served
+ * the same feed twice, two minutes old. The second of margin covers the time
+ * between the schedule's clock reading and this one.
+ * @param {ReturnType<import('../config.js').normalizeConfig>} config
+ */
+export function feedMaxAgeMs(config) {
+  return readFloorMs(Math.max(config.departures_poll_frequency * 1000, FEED_REBUILD_MS)) - 1_000;
 }
 
 /**
@@ -319,45 +374,42 @@ export async function getTripUpdates(
     stops = [...config.watched.stops, ...polledStops],
   } = {},
 ) {
-  const key = `${config.api_key}\u0000${watchedStopIds(stops).join(',')}`;
-  // A tenth of the interval of tolerance, like the poll schedule: the poll of
-  // the last stop of a cycle must not trigger a second read of the feed. But
-  // never under FEED_REBUILD_MS: at the 30 s minimum, the tolerance would
-  // read every 27 s a feed the operator rebuilds every 30 s.
-  const maxAgeMs = Math.max(config.departures_poll_frequency * 1000 * 0.9, FEED_REBUILD_MS);
+  const stopIds = watchedStopIds(stops);
+  const apiKey = config.api_key;
   // The age of the cache is read on the monotonic clock (`mono`): a wall
   // clock set back must not keep an old feed "fresh" until it catches up.
-  if (!fresh && feedCache && feedCache.key === key && mono - feedCache.mono < maxAgeMs) {
-    return feedCache;
+  if (!fresh && feedCache?.apiKey === apiKey && mono - feedCache.mono < feedMaxAgeMs(config)) {
+    return decodedFor(feedCache, stopIds);
   }
-  if (!fresh && feedInFlight && feedInFlight.key === key) {
-    return feedInFlight.promise;
-  }
-  const promise = readTripUpdates(config, stops)
-    .then((decoded) => {
-      feedCache = { at: now, mono, key, ...decoded };
-      return feedCache;
-    })
-    .catch((err) => {
-      const lastGood = feedCache?.key === key ? feedCache : null;
-      if (
-        err instanceof GtfsRealtimeDecodeError &&
-        lastGood &&
-        mono - lastGood.mono < STALE_FEED_MAX_MS
-      ) {
-        // The cache keeps its age: the next poll reads the feed again.
-        logger.debug(`TripUpdates: ${err.message}, the last good read stands in`);
-        return lastGood;
-      }
-      throw err;
-    })
-    .finally(() => {
-      if (feedInFlight?.promise === promise) {
-        feedInFlight = null;
-      }
+  const lastGood = feedCache?.apiKey === apiKey ? feedCache : null;
+  // The feed being read for another asker (the same stops or not) is waited
+  // for: its bytes serve this one too.
+  let promise = !fresh && feedInFlight?.apiKey === apiKey ? feedInFlight.promise : null;
+  if (!promise) {
+    promise = readTripUpdates(config, stopIds, { now, mono }).then((entry) => {
+      feedCache = entry;
+      return entry;
     });
-  feedInFlight = { key, promise };
-  return promise;
+    const settled = promise.finally(() => {
+      if (feedInFlight?.promise === promise) feedInFlight = null;
+    });
+    settled.catch(() => {});
+    feedInFlight = { apiKey, promise };
+  }
+  try {
+    return decodedFor(await promise, stopIds);
+  } catch (err) {
+    if (
+      err instanceof GtfsRealtimeDecodeError &&
+      lastGood &&
+      mono - lastGood.mono < STALE_FEED_MAX_MS
+    ) {
+      // The cache keeps its age: the next poll reads the feed again.
+      logger.debug(`TripUpdates: ${err.message}, the last good read stands in`);
+      return decodedFor(lastGood, stopIds);
+    }
+    throw err;
+  }
 }
 
 /**
@@ -484,6 +536,15 @@ export async function fetchDepartures(
         stops: stops ?? [...config.watched.stops, ...polledStops, stop],
       });
   const nowSeconds = Math.floor(now / 1000);
+  if (feed.timestamp && nowSeconds - feed.timestamp > DEAD_FEED_SECONDS) {
+    const minutes = Math.round((nowSeconds - feed.timestamp) / 60);
+    throw new RealtimeApiError(`${NETWORK.operator} TripUpdates feed is ${minutes} minutes old`, {
+      userMessage: {
+        en: `The ${NETWORK.operator} real-time feed has not been updated for ${minutes} min: no departure is shown.`,
+        fr: `Le flux temps réel ${NETWORK.operator} n’est plus mis à jour depuis ${minutes} min : aucun passage n’est affiché.`,
+      },
+    });
+  }
   if (feed.timestamp && nowSeconds - feed.timestamp > STALE_FEED_SECONDS && !staleFeedReported) {
     staleFeedReported = true;
     logger.warn(

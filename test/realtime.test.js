@@ -17,7 +17,9 @@ import {
   setPolledStops,
   STALE_FEED_MAX_MS,
   FEED_REBUILD_MS,
+  DEAD_FEED_SECONDS,
 } from '../src/api/realtime.js';
+import { clearPollSchedule, dueForRead, readFloorMs } from '../src/devices/pollSchedule.js';
 import { GtfsRealtimeDecodeError } from '../src/api/gtfsRealtime.js';
 import { NETWORK } from '../src/network.js';
 import { encodeFeed } from './helpers/gtfsRealtimeEncoder.js';
@@ -32,9 +34,9 @@ const FEED = new URL(NETWORK.realtime.tripUpdatesUrl).pathname;
 // served by the 613. No key: the feeds are open.
 const config = normalizeConfig({ stops: '13294, 13294@288, 13298' });
 
-function feed() {
+function feed(timestamp = NOW) {
   return encodeFeed({
-    timestamp: NOW,
+    timestamp,
     entities: [
       {
         tripUpdate: {
@@ -285,22 +287,131 @@ test('a wall clock set back an hour neither keeps the feed fresh nor reads it ea
   // An hour back on the wall clock, a minute later on the monotonic one: read.
   await fetchDepartures(config, stop, { now: NOW_MS - 3_600_000, mono: 61_000 });
   assert.equal(calls.length, 2);
-  // An hour forward on the wall clock, 10 s later: not read again.
-  await fetchDepartures(config, stop, { now: NOW_MS + 3_600_000, mono: 71_000 });
+  // 20 min forward on the wall clock (an hour would make the feed look dead),
+  // 10 s later: not read again.
+  await fetchDepartures(config, stop, { now: NOW_MS + 1_200_000, mono: 71_000 });
   assert.equal(calls.length, 2);
 });
 
-test('the feed is never read again under 60 s, the minimum interval included', async () => {
+test('the feed is never read again under 54 s, the minimum interval included', async () => {
   // A 30 s interval asked for is raised to the 60 s the operator rebuilds its feed at.
   const fast = normalizeConfig({ stops: '13294', departures_poll_frequency: 30 });
   assert.equal(fast.departures_poll_frequency, 60);
   const calls = stubFetch({ [FEED]: feed() });
   await getTripUpdates(fast, { now: NOW_MS, mono: 0 });
-  // 56 s later: within the tick tolerance of a 60 s interval, but the operator
-  // has not rebuilt its feed yet.
-  await getTripUpdates(fast, { now: NOW_MS + 56_000, mono: 56_000 });
+  await getTripUpdates(fast, { now: NOW_MS + 53_900, mono: 53_900 });
   assert.equal(calls.length, 1);
   assert.equal(FEED_REBUILD_MS, 60_000);
-  await getTripUpdates(fast, { now: NOW_MS + 60_000, mono: 60_000 });
+  // Under the 55 s the poll schedule lets a 60 s device through again.
+  await getTripUpdates(fast, { now: NOW_MS + 54_000, mono: 54_000 });
+  assert.equal(calls.length, 2);
+});
+
+// --- Cadence (review r1, I2 and M6) -------------------------------------------
+
+/**
+ * Ticks of a device on a controlled monotonic clock, as pollDevice runs them:
+ * the schedule decides, and a due stop reads the departures (a few ms later).
+ * Returns the instants of the network reads.
+ */
+async function readsOnTicks(ticks, intervalMs, read) {
+  clearPollSchedule();
+  const reads = [];
+  for (const at of ticks) {
+    if (!dueForRead('transit-stop:13294', intervalMs, at)) continue;
+    const before = reads.length;
+    if (await read(at + 5)) reads.push(at);
+    assert.ok(reads.length - before <= 1);
+  }
+  clearPollSchedule();
+  return reads;
+}
+
+test('a 60 s refresh reads the feed every 60 s, never 120 s (tick jitter, second trigger)', async () => {
+  const calls = stubFetch({ [FEED]: feed() });
+  const stop = config.watched.stops[0];
+  const read = async (mono) => {
+    const before = calls.length;
+    await fetchDepartures(config, stop, { now: NOW_MS, mono });
+    return calls.length > before;
+  };
+  const gaps = (reads) => reads.slice(1).map((at, i) => at - reads[i]);
+  // The internal loop alone: the first read at start, then ticks that drift a
+  // few ms under the minute (59.97 s, as measured in the review).
+  const loop = Array.from({ length: 10 }, (_, k) => k * 59_970);
+  const alone = await readsOnTicks(loop, 60_000, read);
+  assert.equal(alone.length, 10, `reads at ${alone}`);
+  assert.ok(
+    gaps(alone).every((gap) => gap < 61_000),
+    `gaps ${gaps(alone)}`,
+  );
+  // With the core ticking too, 30 s or 57 s after the loop.
+  for (const shift of [30_000, 57_000]) {
+    clearRealtimeCache();
+    const both = [...loop, ...loop.map((at) => at + shift)].sort((a, b) => a - b);
+    const reads = await readsOnTicks(both, 60_000, read);
+    assert.ok(
+      gaps(reads).every((gap) => gap >= 54_000 && gap < 61_000),
+      `${shift}: ${gaps(reads)}`,
+    );
+    assert.ok(reads.length >= 9, `${shift}: ${reads.length} reads`);
+  }
+});
+
+test('a 5-minute source ticked twice a minute is read every 300 s, not 270 s', async () => {
+  assert.equal(readFloorMs(60_000), 55_000);
+  assert.equal(readFloorMs(300_000), 295_000);
+  assert.equal(readFloorMs(200), 180);
+  const loop = Array.from({ length: 11 }, (_, k) => k * 60_000);
+  const both = [...loop, ...loop.map((at) => at + 30_000)].sort((a, b) => a - b);
+  const reads = await readsOnTicks(both, 300_000, async () => true);
+  assert.deepEqual(reads, [0, 300_000, 600_000]);
+});
+
+// --- Stale feed and JSON answer (review r1, M1 and M4) ------------------------
+
+test('a TripUpdates feed stopped for over 30 min fails with a message, never a stale board', async () => {
+  const stop = config.watched.stops[0];
+  stubFetch({ [FEED]: feed(NOW - DEAD_FEED_SECONDS - 60) });
+  await assert.rejects(fetchDepartures(config, stop, { now: NOW_MS, mono: 0 }), (err) => {
+    assert.ok(err instanceof RealtimeApiError);
+    assert.match(err.userMessage.en, /not been updated for 31 min/);
+    assert.match(err.userMessage.fr, /31 min/);
+    return true;
+  });
+  clearRealtimeCache();
+  restoreFetch();
+  stubFetch({ [FEED]: feed(NOW - DEAD_FEED_SECONDS + 60) });
+  assert.ok((await fetchDepartures(config, stop, { now: NOW_MS, mono: 0 })).length > 0);
+});
+
+test('a JSON answer of the gateway is told as such, never decoded', async () => {
+  const body = Buffer.from(feed()).toString('base64');
+  stubFetch({ [FEED]: { status: 200, body, headers: { 'Content-Type': 'application/json' } } });
+  await assert.rejects(getTripUpdates(config, { fresh: true }), (err) => {
+    assert.ok(err instanceof RealtimeApiError);
+    assert.match(err.userMessage.en, /JSON instead of GTFS-Realtime/);
+    return true;
+  });
+});
+
+// --- Devices added within an interval (review r1, M5) -------------------------
+
+test('devices added one after the other, or at once, cost one read of the feed', async () => {
+  const calls = stubFetch({ [FEED]: feed() });
+  const [first, , other] = config.watched.stops;
+  // One stop, then another one added 300 ms later: decoded again, not read.
+  const one = await getTripUpdates(config, { now: NOW_MS, mono: 0, stops: [first] });
+  const two = await getTripUpdates(config, { now: NOW_MS, mono: 300, stops: [first, other] });
+  assert.equal(calls.length, 1);
+  assert.ok(!one.stopTimes.some((entry) => entry.stopId === '3411'));
+  assert.ok(two.stopTimes.some((entry) => entry.stopId === '3411'));
+  // Three sets asked together: one read.
+  clearRealtimeCache();
+  await Promise.all([
+    getTripUpdates(config, { now: NOW_MS, mono: 0, stops: [first] }),
+    getTripUpdates(config, { now: NOW_MS, mono: 0, stops: [other] }),
+    getTripUpdates(config, { now: NOW_MS, mono: 0, stops: [first, other] }),
+  ]);
   assert.equal(calls.length, 2);
 });

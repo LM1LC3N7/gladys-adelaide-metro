@@ -128,7 +128,8 @@ marked every alert with an unknown effect and no severity: its alerts then
 show as notices, not disruptions. Alerts about a single stop do not change the
 status of a line. `Unknown`: the alerts feed is more than 30 minutes old (its
 header moves every 15 minutes), dated in the future, or has not been read for
-a while.
+a while; the message of each line then says why, and after three such reads in
+a row the integration status says it too.
 
 ## Scenes
 
@@ -138,7 +139,9 @@ a while.
   minutes. Example: "when the 281 is 5 minutes away, turn the hall light on".
 - **Line status changed**: a line is disrupted, gets back to normal, or
   receives a notice. Example: "if the Gawler line has a notice, send me a
-  message".
+  message". As long as the feed marks its alerts with an unknown effect (the
+  case in December 2026), a line never becomes `Disrupted`: base your scenes
+  on `Notice`, whose message carries the alert title.
 
 **Actions:**
 
@@ -172,7 +175,7 @@ a while.
   stop list keeps the stop numbers, names and positions only, and leaves out
   the stops served only by the regional coaches; the alert bodies are read
   from HTML to plain text. The data comes "as is", without any guarantee.
-- Adelaide Metro and its logo are trademarks of the Government of South
+- Adelaide Metro and its logo are or may be trademarks of the Government of South
   Australia; this integration is unofficial, not affiliated with nor endorsed
   by it, and uses no logo.
 - Directions and stop descriptions: [Transitous](https://transitous.org/sources/),

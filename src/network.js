@@ -39,7 +39,37 @@ export function tidyName(text) {
     );
 }
 
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
+const ENTITIES = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  ndash: '–',
+  mdash: '—',
+  lsquo: '‘',
+  rsquo: '’',
+  ldquo: '“',
+  rdquo: '”',
+  hellip: '…',
+};
+
+/**
+ * The character of an HTML entity, named or numeric (`&#8217;`, `&#x2019;`);
+ * an unknown one is kept as written.
+ * @param {string} entity
+ * @param {string} name
+ */
+function readEntity(entity, name) {
+  const numeric = /^#(x[0-9a-f]+|\d+)$/i.exec(name);
+  if (numeric) {
+    const code =
+      numeric[1][0].toLowerCase() === 'x' ? parseInt(numeric[1].slice(1), 16) : Number(numeric[1]);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+  }
+  return ENTITIES[name.toLowerCase()] ?? entity;
+}
 
 /** The longest alert body read: the rest is cut before the regexes run. */
 const MAX_ALERT_HTML = 20_000;
@@ -56,7 +86,7 @@ export function htmlToText(html) {
     .slice(0, MAX_ALERT_HTML)
     .replace(/<\/?(p|li|ul|div|br)\b[^<>]*>/gi, ' ')
     .replace(/<[^<>]*>/g, '')
-    .replace(/&(#?\w+);/g, (entity, name) => ENTITIES[name.toLowerCase()] ?? entity)
+    .replace(/&(#?\w+);/g, readEntity)
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -174,15 +204,25 @@ export const NETWORK = {
      * writes its local wall clock as if it were UTC (2026-12-10: header
      * 13:15:40 "UTC" read at 02:46:02 UTC, 13:16:02 in Adelaide), while its
      * TripUpdates header and every active period are true UTC. A header more
-     * than an hour ahead is shifted back by the Adelaide offset at that
-     * instant; anything else is kept, so a fixed feed needs no change here.
+     * than an hour ahead is shifted back by the Adelaide offset of the instant
+     * it was written; anything else is kept, so a fixed feed needs no change
+     * here. Around a daylight saving change, the offset of now is not the one
+     * of a header written a few minutes before: of the offsets Adelaide had in
+     * the two hours around now, the one bringing the header closest to now is
+     * taken (2026-10-04 03:00: a header written at 01:55 +9:30, read at 03:05
+     * +10:30, is 10 minutes old, not 70).
      * @param {number} timestamp
      * @param {number} nowSeconds
      */
     alertsTimestamp: (timestamp, nowSeconds) => {
       if (timestamp - nowSeconds <= LOCAL_AS_UTC_MIN_AHEAD) return timestamp;
-      const offset = zoneOffsetSeconds(TIME_ZONE, nowSeconds);
-      return offset === null ? timestamp : timestamp - offset;
+      const offsets = [-7200, 0, 7200]
+        .map((shift) => zoneOffsetSeconds(TIME_ZONE, nowSeconds + shift))
+        .filter((offset) => offset !== null);
+      if (offsets.length === 0) return timestamp;
+      const distance = (offset) => Math.abs(timestamp - offset - nowSeconds);
+      const best = offsets.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+      return timestamp - best;
     },
     /**
      * The Adelaide alerts carry their title in plain text and their body in

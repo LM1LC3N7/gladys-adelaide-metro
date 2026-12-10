@@ -16,7 +16,7 @@
 // -----------------------------------------------------------------------------
 
 import { createLogger } from '@gladysassistant/integration-sdk';
-import { readFeed, readJson, STALE_FEED_SECONDS } from './realtime.js';
+import { RealtimeApiError, readFeed, readJson, STALE_FEED_SECONDS } from './realtime.js';
 import {
   ALERT_EFFECT,
   ALERT_SEVERITY,
@@ -167,13 +167,68 @@ export function parseAlerts(feed, { language, now = Date.now() }) {
   return { timestamp: feed?.timestamp, lines: result };
 }
 
-/** Every line unknown, without a message. */
-export function unknownLines() {
+/**
+ * Every line unknown, with the cause as its message (none by default).
+ * @param {string} [message]
+ */
+export function unknownLines(message = '') {
   return LINES.map(({ routeIds: _routeIds, ...line }) => ({
     ...line,
     status: LINE_STATUS.UNKNOWN,
-    message: '',
+    message,
   }));
+}
+
+/**
+ * Reads in a row whose alerts header could not be trusted (old, or ahead of
+ * now) after which the read fails: the outage of src/devices/outage.js then
+ * says it in the status line. Before, the lines show "Unknown" with the cause
+ * as their message.
+ */
+export const UNTRUSTED_HEADER_READS = 3;
+let untrustedHeaderReads = 0;
+
+/** Forget the untrusted headers counted (configuration change, tests). */
+export function clearLineStatusMemory() {
+  untrustedHeaderReads = 0;
+}
+
+/**
+ * Why a header is not trusted, in both languages.
+ * @param {'stale' | 'ahead'} cause
+ * @param {number} minutes
+ */
+function headerMessage(cause, minutes) {
+  return cause === 'stale'
+    ? {
+        en: `The ${NETWORK.operator} alerts feed has not been updated for ${minutes} min: line status unknown.`,
+        fr: `Le flux des alertes ${NETWORK.operator} n’est plus mis à jour depuis ${minutes} min : état des lignes inconnu.`,
+      }
+    : {
+        en: `The ${NETWORK.operator} alerts feed is dated ${minutes} min in the future: line status unknown.`,
+        fr: `Le flux des alertes ${NETWORK.operator} est daté de ${minutes} min dans le futur : état des lignes inconnu.`,
+      };
+}
+
+/**
+ * Every line unknown because of the header, or, after
+ * UNTRUSTED_HEADER_READS reads in a row, a failed read.
+ * @param {'stale' | 'ahead'} cause
+ * @param {number} seconds how far from now the header is
+ * @param {number} timestamp
+ * @param {string} language
+ */
+function untrustedHeader(cause, seconds, timestamp, language) {
+  const minutes = Math.round(seconds / 60);
+  const userMessage = headerMessage(cause, minutes);
+  logger.warn(userMessage.en);
+  untrustedHeaderReads += 1;
+  if (untrustedHeaderReads >= UNTRUSTED_HEADER_READS) {
+    throw new RealtimeApiError(`${NETWORK.operator} alerts header ${cause} by ${minutes} min`, {
+      userMessage,
+    });
+  }
+  return { timestamp, lines: unknownLines(userMessage[language] ?? userMessage.en) };
 }
 
 /**
@@ -216,21 +271,14 @@ export async function fetchLineStatus(config, { now = Date.now() } = {}) {
       : feed.timestamp;
     const staleSeconds = NETWORK.realtime.alertsStaleSeconds ?? STALE_FEED_SECONDS;
     if (nowSeconds - timestamp > staleSeconds) {
-      logger.warn(
-        `The ${NETWORK.operator} alerts feed is ${Math.round((nowSeconds - timestamp) / 60)} ` +
-          'minutes old: the line status is unknown.',
-      );
-      return { timestamp, lines: unknownLines() };
+      return untrustedHeader('stale', nowSeconds - timestamp, timestamp, config.language);
     }
     // A header still ahead of now once read is a clock nobody can trust: a
     // frozen feed would look fresh for hours.
     if (timestamp - nowSeconds > FUTURE_FEED_SECONDS) {
-      logger.warn(
-        `The ${NETWORK.operator} alerts feed is dated ${Math.round((timestamp - nowSeconds) / 60)} ` +
-          'minutes ahead: the line status is unknown.',
-      );
-      return { timestamp, lines: unknownLines() };
+      return untrustedHeader('ahead', timestamp - nowSeconds, timestamp, config.language);
     }
+    untrustedHeaderReads = 0;
     feed.timestamp = timestamp;
   }
   // Calgary Transit writes the effect and the title of its alerts in HTML.
