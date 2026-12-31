@@ -70,11 +70,14 @@ Quand un serveur répond par une erreur, est surchargé (HTTP 429, 5xx) ou ne
 répond pas, l’intégration le laisse tranquille une minute, puis 2, 4… jusqu’à
 6 heures, ou plus longtemps s’il le demande (`Retry-After`, plafonné à 6
 heures). Cette pause survit à un redémarrage de l’intégration. Une lecture
-ratée ne change rien aux appareils ; après 3 lectures ratées de suite (ou 5
-minutes), ils affichent 999 et une ligne vide (arrêts), `Inconnu` (lignes) et
-« Pas de données pour l’instant » dans le résumé, et la ligne d’état de
-l’intégration dit quand aura lieu le prochain essai, jusqu’à la prochaine
-bonne lecture. Les widgets et les actions de scène le disent aussi.
+ratée ne change rien aux appareils ; après environ 3 minutes (3 lectures
+ratées de suite au moins), ils affichent 999 et une ligne vide (arrêts),
+`Inconnu` (lignes) et « Pas de données pour l’instant » dans le résumé, et la
+ligne d’état de l’intégration dit quand aura lieu le prochain essai, jusqu’à
+la prochaine bonne lecture. Les widgets et les actions de scène le disent
+aussi. Une ligne perturbée ou rétablie entre-temps lance ses scènes, une fois,
+à la première bonne lecture. Au-delà de 5 minutes, « Passage imminent »
+n’annonce pas en retard les seuils franchis entre-temps.
 
 ## Surveiller d’autres arrêts (travail, école…)
 

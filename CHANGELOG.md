@@ -16,6 +16,13 @@ the notes of the version's GitHub Release.
   the scene action now say "Stop no longer served" (« Arrêt plus desservi »), and the stop search and the
   nearby stops leave it out. Your device and its number stay, and it works again by itself if the stop is
   served again. The stop concerned: 13341.
+- A short failure of Adelaide Metro no longer empties the devices nor loses events. They show 999 or
+  "Unknown" after about 3 minutes, three failed reads in a row at least; it was after three failed reads,
+  about 2 minutes. "Departure approaching" forgets the thresholds crossed meanwhile only after 5 minutes
+  without a good read.
+- "Line status changed" starts, once, for a line that went down or came back while Adelaide Metro was not
+  answering, or while its alerts were too old, at the first good read. Such an event was lost.
+- Gladys refusing the values for a moment (a restart) is no longer said to be a failure of Adelaide Metro.
 
 ## [0.1.3] - 2026-12-31
 
