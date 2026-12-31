@@ -146,7 +146,12 @@ a row the integration status says it too.
 **Actions:**
 
 - **Read the next departures**: e.g. a message every morning "Your 281 comes
-  in {{minutes}} minutes".
+  in {{minutes}} minutes". When the stop is no longer served, the action still
+  succeeds: the **Departure board** (`summary`) reads "Stop no longer served",
+  and the numbers (`minutes`, `following_minutes`, `count`) are **empty**.
+  `count` is 0 only when no departure is coming. When Adelaide Metro does not
+  answer, the action fails and gives no value. In both cases the condition
+  "`count` = 0" is false.
 - **Read a line status**: returns the status, the alert message and `normal`
   (true or false).
 

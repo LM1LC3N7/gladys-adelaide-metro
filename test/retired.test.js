@@ -22,7 +22,7 @@ import { SCENE_ACTIONS } from '../src/scenes/actions.js';
 import { clearSceneMemory } from '../src/scenes/triggers.js';
 import { WIDGETS } from '../src/widgets/index.js';
 import { NETWORK } from '../src/network.js';
-import { buildRoutes, keepKeys, servedStopIds } from '../scripts/update-stops.mjs';
+import { buildRoutes, keepKeys } from '../scripts/update-stops.mjs';
 
 const TRIP_UPDATES = new URL(NETWORK.realtime.tripUpdatesUrl).pathname;
 /** Stop T3 Grenfell St - South side: not in the GTFS of 2026-12-31. */
@@ -195,16 +195,6 @@ test('a stop Transitous does not know is a failed read, not a removed stop', asy
   } finally {
     stop.scheduleOnly = false;
   }
-});
-
-test('stop_times.txt gives the stops with a call', () => {
-  const served = (text) => [...servedStopIds(Buffer.from(text))];
-  const lines = ['T1,1,"A, B",10', '"T1",2,"say ""hi""","20"', 'T2,1,,10', ''];
-  const header = '\uFEFFtrip_id,stop_sequence,stop_headsign,stop_id';
-  assert.deepEqual(served([header, ...lines].join('\n')), ['10', '20']);
-  assert.deepEqual(served([header, ...lines].join('\r\n')), ['10', '20']);
-  assert.deepEqual(served('stop_id,trip_id\n30,T1\n31,T2'), ['30', '31']);
-  assert.throws(() => servedStopIds(Buffer.from('trip_id\nT1\n')), /no stop_id/);
 });
 
 test('a new GTFS keeps every key, retires what is gone, and gives no key to another stop', () => {

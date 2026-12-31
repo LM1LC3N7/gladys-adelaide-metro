@@ -153,7 +153,12 @@ de l’intégration le dit aussi.
 **Actions :**
 
 - **Lire les prochains passages** : ex. un message chaque matin « Votre 281
-  passe dans {{minutes}} minutes ».
+  passe dans {{minutes}} minutes ». Quand l’arrêt n’est plus desservi,
+  l’action réussit quand même : le **Tableau des passages** (`summary`) vaut
+  « Arrêt plus desservi », et les nombres (`minutes`, `following_minutes`,
+  `count`) sont **vides**. `count` vaut 0 seulement quand aucun passage n’est
+  annoncé. Quand Adelaide Metro ne répond pas, l’action échoue et ne donne
+  aucune valeur. Dans les deux cas, la condition « `count` = 0 » est fausse.
 - **Lire l’état d’une ligne** : renvoie l’état, le message de l’alerte et
   `normal` (vrai ou faux).
 

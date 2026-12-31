@@ -610,5 +610,83 @@
     "file": "scripts/update-stops.mjs",
     "from": "  if (!sameId && !sameName) return false;\n",
     "to": ""
+  },
+  {
+    "name": "a stop served one day too few enters the table",
+    "file": "scripts/update-stops.mjs",
+    "from": "last - first >= LASTING_DAYS",
+    "to": "last - first >= LASTING_DAYS - 1"
+  },
+  {
+    "name": "a stop served just long enough is left out",
+    "file": "scripts/update-stops.mjs",
+    "from": "last - first >= LASTING_DAYS",
+    "to": "last - first > LASTING_DAYS"
+  },
+  {
+    "name": "only the first service of a stop starts it",
+    "file": "scripts/update-stops.mjs",
+    "from": "Math.min(known[0], run[0])",
+    "to": "known[0]"
+  },
+  {
+    "name": "only the last service of a stop ends it",
+    "file": "scripts/update-stops.mjs",
+    "from": "Math.max(known[1], run[1])",
+    "to": "run[1]"
+  },
+  {
+    "name": "a later service never extends a stop",
+    "file": "scripts/update-stops.mjs",
+    "from": "Math.max(known[1], run[1])",
+    "to": "known[1]"
+  },
+  {
+    "name": "a removed date still runs",
+    "file": "scripts/update-stops.mjs",
+    "from": "if (type === '2') services",
+    "to": "if (type === '9') services"
+  },
+  {
+    "name": "the days already over count",
+    "file": "scripts/update-stops.mjs",
+    "from": "(day) => day >= dayOf(today)",
+    "to": "() => true"
+  },
+  {
+    "name": "the last day of a calendar is left out",
+    "file": "scripts/update-stops.mjs",
+    "from": "day <= dayOf(service.end_date)",
+    "to": "day < dayOf(service.end_date)"
+  },
+  {
+    "name": "the week starts on another day",
+    "file": "scripts/update-stops.mjs",
+    "from": "['thursday', 'friday',",
+    "to": "['friday', 'thursday',"
+  },
+  {
+    "name": "a service with dates only is lost",
+    "file": "scripts/update-stops.mjs",
+    "from": "if (!services.has(id)) services.set(id, new Set());",
+    "to": "if (!services.has(id)) continue;"
+  },
+  {
+    "name": "a GTFS without calendar.txt is refused",
+    "file": "scripts/update-stops.mjs",
+    "from": "entries.has(name) ? read(name) : []",
+    "to": "read(name)"
+  },
+  {
+    "name": "a cut line keeps the trip of the one before",
+    "file": "scripts/update-stops.mjs",
+    "from": "      row = [];\n      field = 0;",
+    "to": "      field = 0;"
+  },
+  {
+    "name": "a trip that runs no more serves its stops",
+    "file": "scripts/update-stops.mjs",
+    "from": "if (run) served.set(",
+    "to": "if (stop) served.set("
   }
 ]

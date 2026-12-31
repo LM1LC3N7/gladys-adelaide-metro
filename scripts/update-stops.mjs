@@ -269,13 +269,61 @@ export function ownNetwork(agencies, routes, trips, stopTimes, ownAgency) {
   };
 }
 
+const DAY_MS = 86_400_000;
+/** The days of calendar.txt, from the one of 1970-01-01. */
+const WEEK = ['thursday', 'friday', 'saturday', 'sunday', 'monday', 'tuesday', 'wednesday'];
+/** A GTFS date, "20261231", as a number of days since 1970-01-01. */
+const dayOf = (date) => Date.UTC(date.slice(0, 4), date.slice(4, 6) - 1, date.slice(6, 8)) / DAY_MS;
+
 /**
- * The stop_ids of stop_times.txt: the stops with at least one call. The file is the
- * big one of a GTFS (300 MB at Translink SEQ): read byte by byte, never as one text.
+ * The first and the last day each trip runs, from `today` on. A trip that runs no more
+ * is left out.
+ * @param {Record<string, string>[]} trips rows of trips.txt
+ * @param {Record<string, string>[]} calendar rows of calendar.txt
+ * @param {Record<string, string>[]} exceptions rows of calendar_dates.txt
+ * @param {string} today a GTFS date
+ * @returns {Map<string, [number, number]>} trip_id → days since 1970-01-01
+ */
+export function tripRuns(trips, calendar, exceptions, today) {
+  const services = new Map();
+  for (const service of calendar) {
+    const days = new Set();
+    for (let day = dayOf(service.start_date); day <= dayOf(service.end_date); day += 1) {
+      if (service[WEEK[day % 7]] === '1') days.add(day);
+    }
+    services.set(service.service_id, days);
+  }
+  for (const { service_id: id, date, exception_type: type } of exceptions) {
+    if (!services.has(id)) services.set(id, new Set());
+    if (type === '2') services.get(id).delete(dayOf(date));
+    else services.get(id).add(dayOf(date));
+  }
+  const runs = new Map();
+  for (const [id, days] of services) {
+    const left = [...days].filter((day) => day >= dayOf(today)).sort((a, b) => a - b);
+    if (left.length > 0) runs.set(id, [left[0], left.at(-1)]);
+  }
+  return new Map(
+    trips
+      .filter((trip) => runs.has(trip.service_id))
+      .map((trip) => [trip.trip_id, runs.get(trip.service_id)]),
+  );
+}
+
+/**
+ * A stop served for less than this is there for an event or some works (Adelaide has
+ * "Stop Temp …" for New Year's Eve): its key would stay in the table for ever.
+ */
+const LASTING_DAYS = 14;
+
+/**
+ * The stop_ids of stop_times.txt served for `LASTING_DAYS` or more. The file is the big
+ * one of a GTFS (300 MB at Translink SEQ): read byte by byte, never as one text.
  * @param {Buffer} stopTimes
+ * @param {Map<string, [number, number]>} runs what `tripRuns` made
  * @returns {Set<string>}
  */
-export function servedStopIds(stopTimes) {
+export function lastingStopIds(stopTimes, runs) {
   const NEW_LINE = 10;
   const QUOTE = 34;
   const COMMA = 44;
@@ -286,9 +334,13 @@ export function servedStopIds(stopTimes) {
       .replace(/^"|"$/g, '');
   const headerEnd = stopTimes.indexOf(NEW_LINE);
   const header = stopTimes.toString('utf8', 0, headerEnd).split(',').map(unquote);
-  const column = header.indexOf('stop_id');
-  if (column === -1) throw new Error('stop_times.txt has no stop_id');
-  const served = new Set();
+  const columns = ['trip_id', 'stop_id'].map((name) => {
+    if (!header.includes(name)) throw new Error(`stop_times.txt has no ${name}`);
+    return header.indexOf(name);
+  });
+  /** @type {Map<string, [number, number]>} */
+  const served = new Map();
+  let row = [];
   let field = 0;
   let start = headerEnd + 1;
   let quoted = false;
@@ -296,12 +348,22 @@ export function servedStopIds(stopTimes) {
     const byte = i < stopTimes.length ? stopTimes[i] : NEW_LINE;
     if (byte === QUOTE) quoted = !quoted;
     else if (!quoted && (byte === COMMA || byte === NEW_LINE)) {
-      if (field === column) served.add(unquote(stopTimes.toString('utf8', start, i)));
-      field = byte === COMMA ? field + 1 : 0;
+      const column = columns.indexOf(field);
+      if (column !== -1) row[column] = unquote(stopTimes.toString('utf8', start, i));
+      field += 1;
       start = i + 1;
+      if (byte === COMMA) continue;
+      const [trip, stop] = row;
+      const run = runs.get(trip);
+      const known = served.get(stop) ?? run;
+      if (run) served.set(stop, [Math.min(known[0], run[0]), Math.max(known[1], run[1])]);
+      row = [];
+      field = 0;
     }
   }
-  return served;
+  return new Set(
+    [...served].filter(([, [first, last]]) => last - first >= LASTING_DAYS).map(([id]) => id),
+  );
 }
 
 /** A stop moved by less than this is the same stop, with its stop_id or its name. */
@@ -326,14 +388,15 @@ function sameStop(old, stop) {
  * back), never proposed. When it is known to have a new number (`renumbered`), the entry
  * reads that one too, and the new number has its own entry, the one proposed.
  * A code the GTFS gives to another stop, or whose stop has another code, keeps its old
- * entry, and is listed for a human. A new stop enters the table once a trip calls there,
- * unless it is one of the table under another code: it would be proposed twice.
+ * entry, and is listed for a human. A new stop enters the table when it is served for good
+ * (`lastingStopIds`), unless it is one of the table under another code: it would be
+ * proposed twice.
  *
  * @template {[string, string, number, number, string[], string[], ...unknown[]]} Stop
  * @param {Stop[]} stops what `buildStops` made of the new GTFS
  * @param {Stop[]} known the table in place
  * @param {{ inGtfs: Set<string>, served: Set<string>, renumbered?: Record<string, string> }} gtfs
- *   `inGtfs`: every stop_id of stops.txt; `served`: those of stop_times.txt;
+ *   `inGtfs`: every stop_id of stops.txt; `served`: those served for good;
  *   `renumbered`: old code → new code
  * @returns {{ stops: Stop[], retired: string[], unmatched: string[] }}
  */
@@ -422,6 +485,11 @@ async function main() {
     : { routeRows: read('routes.txt'), foreignOnly: new Set() };
   const keepStop = NETWORK.gtfs.keepStop ?? (() => true);
   const rows = read('stops.txt');
+  // One of the two calendars is enough for a GTFS.
+  const [calendar, exceptions] = ['calendar.txt', 'calendar_dates.txt'].map((name) =>
+    entries.has(name) ? read(name) : [],
+  );
+  const runs = tripRuns(read('trips.txt'), calendar, exceptions, generated.replaceAll('-', ''));
   const { stops, retired, unmatched } = keepKeys(
     buildStops(
       rows.filter((row) => keepStop(row) && !foreignOnly.has(row.stop_id)),
@@ -431,7 +499,7 @@ async function main() {
     inPlace('stops', 'stops') ?? [],
     {
       inGtfs: new Set(rows.map((row) => row.stop_id)),
-      served: servedStopIds(entries.get('stop_times.txt')()),
+      served: lastingStopIds(entries.get('stop_times.txt')(), runs),
       renumbered,
     },
   );

@@ -115,9 +115,12 @@ cards.
   (7,654 codes, 532 routes once filtered).
 - **Stops gone from the GTFS**: `update-stops` keeps every key in place. One whose
   stop_ids the GTFS has no more goes in `retired` of `gtfs/stops.json`: never
-  proposed, still read, "Stop no longer served" once neither the real time nor Transitous has it
-  (2026-12-31: 7,662 codes, 1 of them retired). Merely suspended stops, still in the GTFS, are not retired.
+  proposed, still read, "Stop no longer served" while the real time has nothing for it
+  (2026-12-31: 7,654 codes, 1 of them retired). Merely suspended stops, still in the GTFS, are not retired.
   `npm run update-stops -- <file.zip>` reads a local archive.
+- **New stops** enter the table only when served for 14 days or more (`lastingStopIds`):
+  the key of a temporary stop would stay for ever. On 2026-12-31 the 8 new ones were for
+  New Year's Eve, until January 1st (four named "Stop Temp …").
 - **Routes**: `route_id` equals the short name ("100", "H30", "GAW").
   Trains: BEL, GAW/GAWC/SALIS, OUTHA/OSBORN/PTDOCK, GRNG, SEAFRD/NOAR,
   FLNDRS; tram: GLNELG, BTANIC, FESTVL.
