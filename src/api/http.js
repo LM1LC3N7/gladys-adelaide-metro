@@ -11,7 +11,8 @@
 //   - a source that answers 429, a 5xx, or not at all is left alone for a
 //     while (a pause per source, growing from 1 minute to 6 hours, never
 //     shorter than its `Retry-After`), so a struggling server never sees a
-//     storm of retries; the pause survives a restart (/data/pauses.json);
+//     storm of retries; requests in flight together that fail together count
+//     as one failure; the pause survives a restart (/data/pauses.json);
 //   - a body is read up to a bound (`readBody`): a source serving something
 //     huge is cut before it fills the 256 MB container.
 // -----------------------------------------------------------------------------
@@ -84,9 +85,14 @@ export function setHttpClock(next = {}) {
 /**
  * The paused sources, by key (origin + path: the TripUpdates and the alerts of
  * one server pause apart, every Transitous stop shares the Transitous pause).
- * @type {Map<string, { until: number, failures: number }>}
+ * `order` places the pause among the requests sent (`failuresInARow`,
+ * `recordSuccess`).
+ * @type {Map<string, { until: number, failures: number, order: number }>}
  */
 const pauses = new Map();
+
+/** Counts the requests sent and the failures, in the order they happen. */
+let events = 0;
 
 /** @param {string} url */
 export function sourceKey(url) {
@@ -125,17 +131,42 @@ export function pauseFor(failures, asked) {
   return Math.min(PAUSE_MAX_MS, Math.max(growing, asked ?? 0));
 }
 
-function recordFailure(key, asked, atLeast = 0) {
-  const failures = Math.max((pauses.get(key)?.failures ?? 0) + 1, atLeast);
+/**
+ * The failures in a row of a source, one more included. Requests in flight
+ * together that fail together are one failure: ten requests refused at once
+ * must not pause the source for hours. Only a request sent after the last
+ * failure adds to the count.
+ * @param {{ failures: number, order: number } | undefined} last
+ * @param {number} sentAt the place of the request in `events`
+ */
+function failuresInARow(last, sentAt) {
+  return (last?.failures ?? 0) + (last?.order > sentAt ? 0 : 1);
+}
+
+function recordFailure(key, sentAt, asked, atLeast = 1) {
+  const last = pauses.get(key);
+  const failures = Math.max(failuresInARow(last, sentAt), atLeast);
   const ms = pauseFor(failures, asked);
-  pauses.set(key, { until: clock.monotonic() + ms, failures });
+  // A second failure already on its way never shortens the pause asked before.
+  const until = Math.max(last?.until ?? 0, clock.monotonic() + ms);
+  pauses.set(key, { until, failures, order: ++events });
   logger.warn(`${key}: failure #${failures}, paused for ${Math.round(ms / 1000)} s`);
   schedulePausesSave();
 }
 
-function recordSuccess(key) {
-  if (!pauses.has(key)) return;
-  pauses.delete(key);
+/**
+ * A good answer lifts a pause, unless its request had left before the pause:
+ * an answer already on its way says nothing of the 429 another one just got.
+ * @param {string} key
+ * @param {number} sentAt the place of the request in `events`
+ */
+function recordSuccess(key, sentAt) {
+  const pause = pauses.get(key);
+  if (!pause) return;
+  if (pause.order < sentAt) pauses.delete(key);
+  // The pause stays, but the source does answer: its count goes back to one.
+  else if (pause.failures > 1) pause.failures = 1;
+  else return;
   schedulePausesSave();
 }
 
@@ -144,11 +175,11 @@ function recordSuccess(key) {
  * its headers then stalls (cut by the timeout) or resets the body counts as
  * not answering, and its pause grows like one, although its headers lifted
  * the previous pause.
- * @type {Map<string, number>}
+ * @type {Map<string, { failures: number, order: number }>}
  */
 const bodyFailures = new Map();
-/** The source key of each response `request` returned. */
-const responseKeys = new WeakMap();
+/** The source key of each response `request` returned, and the place of its request. */
+const responseOrigins = new WeakMap();
 
 /**
  * The time left before a source may be read again, in ms (0: now).
@@ -238,7 +269,7 @@ export async function loadPauses() {
       if (!Number.isFinite(left) || left <= 0 || left > PAUSE_MAX_MS) continue;
       if (!Number.isInteger(failures) || failures < 1 || failures > 64) continue;
       // A pause taken in this run since the start wins over the saved one.
-      if (!pauses.has(key)) pauses.set(key, { until: monoNow + left, failures });
+      if (!pauses.has(key)) pauses.set(key, { until: monoNow + left, failures, order: 0 });
     }
   } catch (err) {
     if (err.code !== 'ENOENT' && !stopped) {
@@ -296,6 +327,7 @@ export async function request(url, { headers = {} } = {}) {
   const key = sourceKey(url);
   const left = pausedFor(url);
   if (left > 0) throw new SourcePausedError(new URL(url).host, left);
+  const sentAt = ++events;
   let response;
   try {
     response = await fetch(url, {
@@ -303,18 +335,19 @@ export async function request(url, { headers = {} } = {}) {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (err) {
-    recordFailure(key, null);
+    recordFailure(key, sentAt, null);
     throw err;
   }
   if (response.status === 429 || response.status >= 500) {
     recordFailure(
       key,
+      sentAt,
       retryAfterMs(response.headers.get('retry-after'), response.headers.get('date'), clock.now()),
     );
   } else {
-    recordSuccess(key);
+    recordSuccess(key, sentAt);
   }
-  responseKeys.set(response, key);
+  responseOrigins.set(response, { key, sentAt });
   return response;
 }
 
@@ -333,7 +366,7 @@ export async function readBody(response, maxBytes = MAX_BODY_BYTES) {
     throw new ResponseTooLargeError(maxBytes);
   }
   if (!response.body) return new Uint8Array(0);
-  const key = responseKeys.get(response);
+  const { key, sentAt } = responseOrigins.get(response) ?? {};
   const chunks = [];
   let size = 0;
   try {
@@ -346,9 +379,9 @@ export async function readBody(response, maxBytes = MAX_BODY_BYTES) {
   } catch (err) {
     // A body cut by the timeout or reset: the source did not answer.
     if (key && !(err instanceof ResponseTooLargeError)) {
-      const failures = (bodyFailures.get(key) ?? 0) + 1;
-      bodyFailures.set(key, failures);
-      recordFailure(key, null, failures);
+      const failures = failuresInARow(bodyFailures.get(key), sentAt);
+      bodyFailures.set(key, { failures, order: ++events });
+      recordFailure(key, sentAt, null, failures);
     }
     throw err;
   }
