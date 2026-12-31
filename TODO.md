@@ -137,3 +137,5 @@ trip_updates` (255 KB), `service_alerts` (80 KB), `vehicle_positions` and
 Next patch (review r3 minors): test the no-consistent-offset branch of alertsTimestamp; a clearer message than 'not updated for 60 min' during the repeated April hour.
 
 Next patch: the memory of a removed stop stays until the restart (src/scenes/triggers.js:83); a bus seen again just after it left starts its remaining thresholds; retry once an event Gladys refuses
+
+Next patch: say in the docs (EN, FR) that after an outage a threshold may start late, and advise {{minutes}} in the message; the frozen cause of an outage without a number of minutes (texts in _lots/hors-lot/review-panne-c-r2.md, point 4); update-stops (LASTING_DAYS) refuses every new stop in the last 14 days of the timetable
