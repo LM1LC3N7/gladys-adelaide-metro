@@ -8,8 +8,9 @@
 // last poll (up to an interval old) would answer a question nobody asked.
 //
 // Throwing fails this action only: the scene logs it and continues. An empty
-// board is not a failure, it is an answer (count = 0). Nor is a stop whose departures
-// are unknown: the summary says why, and the numbers are empty (count included).
+// board is not a failure, it is an answer (count = 0), unless the list may miss
+// departures: then it is not known, and the action fails. A stop unknown or removed is no
+// failure either: the summary says why, and the numbers are empty (count included).
 // -----------------------------------------------------------------------------
 
 import { createLogger } from '@gladysassistant/integration-sdk';
@@ -17,9 +18,11 @@ import { findSelectedBlueprint, linesBlueprint } from '../devices/index.js';
 import { DEVICE_TYPE as STOP_TYPE, formatSummary } from '../devices/stop.js';
 import { STATUS_LABELS } from '../devices/lineStatus.js';
 import { recordReading } from '../devices/readings.js';
-import { normalizeRoute } from '../api/stops.js';
+import { ROUTES_MISSING } from '../api/board.js';
+import { normalizeRoute, shownRoute } from '../api/stops.js';
 import { DeparturesUnavailableError } from '../api/transitous.js';
 import { NETWORK } from '../network.js';
+import { timingOf } from './triggers.js';
 
 const logger = createLogger({ name: 'scenes' });
 
@@ -29,12 +32,26 @@ export const SCENE_ACTION_KEYS = {
   GET_LINE_STATUS: 'get_line_status',
 };
 
-/** Turn a DeviceSelectionError into a plain error the scene log can show. */
-function rethrowReadable(err) {
+/**
+ * Turn an error that carries an explanation into a plain one the scene log can show, in
+ * the language of the user: never the status of an HTTP answer.
+ */
+function rethrowReadable(err, language) {
   if (err?.userMessage) {
-    throw new Error(err.userMessage.en);
+    throw new Error(err.userMessage[language], { cause: err });
   }
   throw err;
+}
+
+/** One fresh read of a device, remembered. */
+async function freshReading(blueprint, config) {
+  try {
+    const reading = await blueprint.read(config);
+    recordReading(blueprint.key, reading);
+    return reading;
+  } catch (err) {
+    return rethrowReadable(err, config.language);
+  }
 }
 
 const RAW_SCENE_ACTIONS = {
@@ -43,33 +60,45 @@ const RAW_SCENE_ACTIONS = {
     try {
       blueprint = findSelectedBlueprint(gladys, fields.stop, config, STOP_TYPE);
     } catch (err) {
-      rethrowReadable(err);
+      rethrowReadable(err, config.language);
     }
-    let all;
+    let board;
     try {
-      all = await blueprint.read(config);
+      board = await freshReading(blueprint, config);
     } catch (err) {
-      if (!(err instanceof DeparturesUnavailableError)) throw err;
-      logger.warn(`Next departures of ${fields.stop}: ${err.message}`);
+      if (!(err.cause instanceof DeparturesUnavailableError)) throw err;
+      logger.warn(`Next departures of ${fields.stop}: ${err.cause.message}`);
       return {
         route: '',
         minutes: null,
+        ...timingOf(undefined),
         following_minutes: null,
-        summary: err.summary[config.language],
+        following_realtime: null,
+        summary: err.cause.summary[config.language],
         count: null,
       };
     }
-    recordReading(blueprint.key, all);
     const route = normalizeRoute(fields.route);
     const departures = route
-      ? all.filter((departure) => normalizeRoute(departure.route) === route)
-      : all;
+      ? board.departures.filter((departure) => normalizeRoute(departure.route) === route)
+      : board.departures;
+    // The route asked for may be one nobody names yet.
+    const unnamed = route !== '' && board.departures.some((departure) => !departure.route);
+    const incomplete = board.incomplete ?? (unnamed ? ROUTES_MISSING.partial : null);
+    if (departures.length === 0 && incomplete) throw new Error(incomplete[config.language]);
     const [next, following] = departures;
     return {
-      route: next?.route ?? '',
+      route: next ? shownRoute(next) : '',
       minutes: next?.minutes ?? null,
+      ...timingOf(next, config.language),
       following_minutes: following?.minutes ?? null,
-      summary: formatSummary(departures.slice(0, config.max_departures), config.language),
+      following_realtime: following?.realtime ?? null,
+      summary: formatSummary(
+        departures.slice(0, config.max_departures),
+        config.language,
+        incomplete,
+        board.realtimeDown,
+      ),
       count: departures.length,
     };
   },
@@ -79,10 +108,9 @@ const RAW_SCENE_ACTIONS = {
     try {
       blueprint = linesBlueprint(config);
     } catch (err) {
-      rethrowReadable(err);
+      rethrowReadable(err, config.language);
     }
-    const status = await blueprint.read(config);
-    recordReading(blueprint.key, status);
+    const status = await freshReading(blueprint, config);
     const line = status.lines.find((candidate) => candidate.id === String(fields.line ?? ''));
     if (!line) {
       throw new Error(`Unknown line "${fields.line}"`);

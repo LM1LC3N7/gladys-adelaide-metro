@@ -164,6 +164,21 @@ export const NETWORK = {
   transitousPrefix: 'au-sa-Adelaide-Metro_',
 
   /**
+   * Whether a departure of Transitous is one of Adelaide Metro: the regional coaches
+   * (LinkSA, Stateliner…) also call at 114 stops of the table, and the real-time feed
+   * never names them (`gtfs.ownAgency`).
+   * @param {{ agencyName?: string }} entry
+   */
+  ownDeparture: ({ agencyName }) => !agencyName || OWN_AGENCY.test(agencyName),
+
+  /**
+   * The stop whose timetable tells that Transitous covers today, when a quieter one says
+   * nothing (src/api/transitous.js): Stop S1 Grenfell St - South side, never more than
+   * 4 h 25 without a departure in the whole GTFS (2026-12-24 to 2027-04-09).
+   */
+  timetableLandmark: '13333',
+
+  /**
    * The Adelaide real time, open: no key, no account. The TripUpdates
    * ("stop predictions are refreshed every 60 seconds") cover the buses,
    * trains and trams of the network with the stop_ids, trip_ids and route_ids
@@ -186,6 +201,13 @@ export const NETWORK = {
     accept: 'application/x-google-protobuf, */*;q=0.8',
     /** The TripUpdates are rebuilt every 60 s: never read faster. */
     rebuildMs: 60_000,
+    /**
+     * Without the TripUpdates (down, frozen), the timetable alone gives the departures,
+     * all "~", and says so (src/api/board.js). The feed lists each trip about half an
+     * hour ahead, not to its terminus (166 trips of 310 on 2026-12-31): a stop further on
+     * keeps its scheduled departure.
+     */
+    timetableBackup: true,
     /** The service alerts are rebuilt every 5 minutes: never read faster. */
     alertsRebuildMs: 5 * 60_000,
     /**

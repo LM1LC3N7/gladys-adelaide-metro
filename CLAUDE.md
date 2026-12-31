@@ -15,7 +15,7 @@ Unofficial: not affiliated with nor endorsed by Adelaide Metro or the
 Government of South Australia. Data: the static GTFS (shipped as a stop table
 in `gtfs/`), the GTFS-Realtime trip updates and service alerts (keyless), all
 under CC BY 4.0 (attribution in the docs and the status line), and Transitous
-(directions, stop descriptions). **No key anywhere. No logo, and the brand
+(timetable, directions, stop descriptions). **No key anywhere. No logo, and the brand
 "Adelaide Metro" names nothing the integration shows** (store name "Adelaide
 Transit", device prefix "Adelaide – ", messages say "Adelaide GTFS"); it is
 only written in the attribution and the trademark notice. A test locks it.
@@ -72,10 +72,11 @@ src/configLoader.js           getConfig() on `connected`, tried again until it a
 src/api/http.js               fetch with timeout, User-Agent, pause per source (/data), bounded bodies
 src/api/stops.js              the stop table (gtfs/): code → stop_ids, search, nearby, route labels
 src/api/gtfsRealtime.js       minimal GTFS-Realtime decoder (watched stops only; alerts)
-src/api/realtime.js           operator feeds (key or open): departures, feed caches, errors
+src/api/board.js              the board of a stop: the feed completed with the timetable
+src/api/realtime.js           operator feeds (key or open): reads, caches, dead feeds, errors
 src/api/lines.js              line status from the service alerts (GTFS-RT or translated JSON)
 src/api/bikes.js              bike share GBFS client, per-cycle cache, station search
-src/api/transitous.js         Transitous: departures of a stop code, descriptions
+src/api/transitous.js         Transitous: timetable of a stop code (30 min cache), descriptions
 src/status.js                 the connection status line: what the user must do next
 src/devices/index.js          device registry (typed + suggested + created) + manifest actions
 src/devices/suggestions.js    the stops and bike stations closest to the house
@@ -156,13 +157,51 @@ cards.
   (`failuresInARow`: only a request sent after the last failure adds to the
   count); a good answer already on its way keeps the pause and puts the count back
   to one.
-- "Departure approaching" fires once per passage (`passage` of a departure: its
-  trip and its call at the stop) and threshold; the thresholds fired survive
-  an outage and a configuration change (`forgetSceneReading`), not a restart.
+- "Departure approaching" fires once per run, passage and threshold (`run`, `planned` of a
+  departure), scheduled then tracked included; what fired survives an outage and a
+  configuration change (`forgetSceneReading`), not a restart.
 - A hole in the reads (`src/devices/outage.js`): an outage is 3 failures and 170 s; the thresholds
   not fired yet are forgotten after 5 min only. A line now unknown keeps its last known status
   (`lastKnownLines`), so its change is announced at the first good read. Gladys refusing the
   states (`PublishError`) is not an outage.
+
+## The board of a stop (`src/api/board.js`)
+
+What holds the two sources together (same code as `gladys-rome-transit`):
+
+- **One bus, one departure.** `pairCalls` pairs each call of the feed with a call of the
+  timetable: trip_id and day of service, then, for a trip_id the timetable does not have,
+  the start time, the planned minute, the nearest one of the route within 10 minutes.
+  `run` is the timetable's name of the bus, whichever source shows it, `planned` which of
+  its calls: the scenes follow both.
+- **A scheduled departure is hidden** when its run is cancelled, skips the stop, is
+  followed past it, or was given here a time that is now over (`lastSeen`).
+- **A stop the feed does not list** is judged by its planned time: before the first one
+  listed, the vehicle has gone by; after the last one, the feed does not say yet. The feed
+  gives about 30 minutes of a trip (median 26 on 2026-12-31, 166 trips of 310 stopping
+  short of their terminus), even once it is under way: such a stop keeps its scheduled
+  departure. `holesNotServed` is not set: a hole between two listed stops proves nothing.
+- **The last stop a trip lists** is its terminus only when the timetable is known there and
+  has no departure of the trip.
+- **Regional coaches**: Transitous also gives the departures of LinkSA, Stateliner… at 114
+  stops of the table. The feed never has them: left out (`NETWORK.ownDeparture`).
+- **What is unknown is said** (`incomplete`, or an error with a `userMessage`), never "no
+  departure": timetable down, run out, not covering today (`NETWORK.timetableLandmark`
+  tells it from a quiet stop).
+- **A feed down** (`timetableBackup`): the last good read stands in for 5 minutes, then the
+  timetable alone shows and the board carries `realtimeDown`. Both missing: an error.
+- **A wrong stop number, a removed stop, a stop Transitous does not have**
+  (`DeparturesUnavailableError`) are no outage: the device says which. A removed stop reads
+  the feed only, never Transitous.
+- **A message that stays on screen** (a line in an outage) is the `lastingMessage` of the
+  error, without the minutes the `userMessage` counts.
+
+## The scenes "departure approaching"
+
+Gladys compares an event only with the fields **stored in the scene**: a field added to a
+trigger later matches every value in the scenes made before. So `departure_approaching`
+never gets a new field that splits its events: it stays "tracked live", and the choice is on
+`departure_approaching_tracking`. `test/approaching.test.js` checks both.
 
 ## Conventions
 

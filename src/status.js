@@ -13,10 +13,11 @@
 // -----------------------------------------------------------------------------
 
 import { buildBlueprints, buildDiscoveredDevices } from './devices/index.js';
-import { outageOf } from './devices/outage.js';
+import { outageOf, realtimeDownOf } from './devices/outage.js';
 import { DEVICE_TYPE as STOP_TYPE } from './devices/stop.js';
 import { DEVICE_TYPE as BIKE_TYPE } from './devices/bikeStation.js';
 import { DEVICE_TYPE as LINES_TYPE } from './devices/lineStatus.js';
+import { stopByCode } from './api/stops.js';
 import { getSuggestions } from './devices/suggestions.js';
 import { departuresSource, estimatedDailyRequests, hasApiKey, hasRealtime } from './config.js';
 import { NETWORK } from './network.js';
@@ -73,6 +74,14 @@ const NOTHING_YET = {
   },
 };
 
+const NO_TEXT = { en: '', fr: '' };
+
+/** The feed is down, frozen or unreadable: the reason of the moment is in the logs. */
+const REALTIME_UNREAD = {
+  en: `The real-time data (${NETWORK.operator}) cannot be read right now.`,
+  fr: `Les données en temps réel (${NETWORK.operator}) ne peuvent pas être lues pour l’instant.`,
+};
+
 // The lookups that failed for a reason the user can fix.
 const LOOKUP_PROBLEMS = new Set(['no_location', 'no_house', 'failed']);
 
@@ -127,22 +136,43 @@ export function describeStatus(gladys, config) {
           };
 
   // Devices whose source has not answered for a while (src/devices/outage.js):
-  // said first, and "connected" only while another created device still reads.
+  // said first, and "connected" only while another created device still reads. A stop whose number is
+  // unknown reads nothing: it is neither down nor a sign that the source answers.
   const createdKeys = buildBlueprints(gladys, config)
     .filter((blueprint) => created.has(blueprint.deviceExternalId(gladys)))
+    .filter((blueprint) => blueprint.type !== STOP_TYPE || stopByCode(blueprint.stop.id))
     .map((blueprint) => blueprint.key);
   const outage = outageOf(createdKeys);
+  // The stops may go on with their timetable (src/api/board.js).
+  const realtimeDown = realtimeDownOf(createdKeys);
+  const onTimetable = realtimeDown
+    ? {
+        en: 'Real time unavailable: the stops show the scheduled times (~).',
+        fr: 'Temps réel indisponible : les arrêts affichent les horaires prévus (~).',
+      }
+    : null;
   if (outage.keys.length > 0) {
     const why = outage.userMessage ?? {
       en: `${NETWORK.operator} is not answering right now.`,
       fr: `${NETWORK.operator} ne répond pas pour l’instant.`,
     };
     const all = outage.keys.length === createdKeys.length;
+    const stops = onTimetable ? { en: ` ${onTimetable.en}`, fr: ` ${onTimetable.fr}` } : NO_TEXT;
     return {
       connected: !all,
       message: {
-        en: `${why.en} ${all ? 'Every device shows' : `${outage.keys.length} device(s) show`} “Unknown” or 999 until the next good read.`,
-        fr: `${why.fr} ${all ? 'Tous les appareils affichent' : `${outage.keys.length} appareil(s) affiche(nt)`} « Inconnu » ou 999 jusqu’à la prochaine bonne lecture.`,
+        en: `${why.en}${stops.en} ${all ? 'Every device shows' : `${outage.keys.length} device(s) show`} “Unknown” or 999 until the next good read.`,
+        fr: `${why.fr}${stops.fr} ${all ? 'Tous les appareils affichent' : `${outage.keys.length} appareil(s) affiche(nt)`} « Inconnu » ou 999 jusqu’à la prochaine bonne lecture.`,
+      },
+    };
+  }
+
+  if (realtimeDown) {
+    return {
+      connected: true,
+      message: {
+        en: `${REALTIME_UNREAD.en} ${onTimetable.en}`,
+        fr: `${REALTIME_UNREAD.fr} ${onTimetable.fr}`,
       },
     };
   }

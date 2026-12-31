@@ -36,7 +36,7 @@ import { dueForRead, forgetRead, readFailed } from './pollSchedule.js';
 import { recordReading } from './readings.js';
 import { changedStates, forgetDeviceStates } from './stateCache.js';
 import { PublishError, publishDeviceStates } from './publish.js';
-import { recordReadFailure, recordReadSuccess } from './outage.js';
+import { recordReadFailure, recordReadSuccess, recordRealtimeDown } from './outage.js';
 import { getTripUpdates, RealtimeApiError, setPolledStops } from '../api/realtime.js';
 import { fetchLineStatus } from '../api/lines.js';
 import { searchStations } from '../api/bikes.js';
@@ -45,7 +45,7 @@ import { describeStop, formatRoutes, TransitousError } from '../api/transitous.j
 import { estimatedDailyRequests, hasApiKey, linesEnabled, parseStopEntry } from '../config.js';
 import { NETWORK } from '../network.js';
 import { getSuggestions } from './suggestions.js';
-import { forgetSceneReading, missSceneReading, publishSceneEvents } from '../scenes/triggers.js';
+import { forgetSceneReading, publishSceneEvents } from '../scenes/triggers.js';
 
 const logger = createLogger({ name: 'devices' });
 
@@ -176,18 +176,15 @@ export async function pollDevice(gladys, device, config) {
     reading = await blueprint.onPoll(gladys, config);
   } catch (err) {
     readFailed(blueprint.key, intervalMs);
-    missSceneReading(blueprint.key);
     // Gladys refused the states: the source did answer, nothing is down.
     if (err instanceof PublishError) recordReadSuccess(blueprint.key);
     else await publishOutage(gladys, blueprint, config, err);
     throw err;
   }
   recordReadSuccess(blueprint.key);
+  recordRealtimeDown(blueprint.key, reading?.realtimeDown);
   // A stop whose departures are unknown (src/devices/stop.js): nothing to share.
-  if (reading === undefined) {
-    missSceneReading(blueprint.key);
-    return;
-  }
+  if (reading === undefined) return;
   recordReading(blueprint.key, reading);
   await publishSceneEvents(
     gladys,

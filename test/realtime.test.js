@@ -8,8 +8,7 @@ import assert from 'node:assert/strict';
 import { normalizeConfig } from '../src/config.js';
 import {
   clearRealtimeCache,
-  departuresFromFeed,
-  fetchDepartures,
+  fetchFeed,
   getTripUpdates,
   realtimeErrorFor,
   RealtimeApiError,
@@ -28,6 +27,10 @@ import {
 import { GtfsRealtimeDecodeError } from '../src/api/gtfsRealtime.js';
 import { NETWORK } from '../src/network.js';
 import { encodeFeed } from './helpers/gtfsRealtimeEncoder.js';
+import { boardOf, clearBoardMemory, fetchBoard } from '../src/api/board.js';
+import { stopTimesPayload } from './helpers/fixtures.js';
+import { clearPauses } from '../src/api/http.js';
+import { clearTransitousCache } from '../src/api/transitous.js';
 import { restoreFetch, stubFetch } from './helpers/stubFetch.js';
 
 const NOW_MS = 1_760_100_000_000;
@@ -38,6 +41,12 @@ const FEED = new URL(NETWORK.realtime.tripUpdatesUrl).pathname;
 // and the 288; code 13298 (stop_id 3411) is Stop W2 North Tce - South side,
 // served by the 613. No key: the feeds are open.
 const config = normalizeConfig({ stops: '13294, 13294@288, 13298' });
+
+/** The departures the feed alone tells, without a timetable. */
+const NO_TIMETABLE = { departures: [], until: -Infinity };
+const trackedOf = (read, stop, now) => boardOf(read, NO_TIMETABLE, stop, now).departures;
+const fetchDepartures = async (settings, stop, { now, mono }) =>
+  trackedOf(await fetchFeed(settings, stop, { now, mono }), stop, Math.floor(now / 1000));
 
 function feed(timestamp = NOW) {
   return encodeFeed({
@@ -88,7 +97,11 @@ function feed(timestamp = NOW) {
   });
 }
 
-beforeEach(() => clearRealtimeCache());
+beforeEach(() => {
+  clearRealtimeCache();
+  clearTransitousCache();
+  clearBoardMemory();
+});
 afterEach(() => restoreFetch());
 
 test('departures are mapped from stop codes, named, sorted and filtered', async () => {
@@ -155,8 +168,9 @@ test('a stop the configuration does not list (a suggestion) is decoded too', asy
 });
 
 test('a departure just past its time stays on the board for a few seconds', () => {
-  const board = departuresFromFeed(
+  const board = trackedOf(
     {
+      runs: [],
       stopTimes: [
         {
           stopId: '3407',
@@ -206,27 +220,6 @@ test('a feed served cut short or empty: the last good read stands in a while', a
     fetchDepartures(config, stop, { now: NOW_MS, mono: NOW_MS }),
     GtfsRealtimeDecodeError,
   );
-});
-
-test('a trip Transitous has not listed gets the only direction of its route', () => {
-  const board = departuresFromFeed(
-    {
-      stopTimes: [
-        {
-          stopId: '3411',
-          routeId: '001',
-          tripId: 'unlisted',
-          tripScheduleRelationship: 0,
-          scheduleRelationship: 0,
-          arrival: { time: NOW + 120 },
-        },
-      ],
-    },
-    { id: '13298', routes: [] },
-    NOW,
-  );
-  // Nothing described yet: no direction rather than a wrong one.
-  assert.equal(board[0].headsign, '');
 });
 
 test('an open feed failing is not about a key', async () => {
@@ -459,4 +452,166 @@ test('the last good read stands in for a broken feed for 5 minutes, not longer',
   const at = (ms) => fetchDepartures(config, stop, { now: NOW_MS, mono: ms });
   assert.equal((await at(299_000)).length, 2);
   await assert.rejects(at(301_000), GtfsRealtimeDecodeError);
+});
+
+// --- With the timetable (src/api/board.js) ----------------------------------------
+
+test('a night without any trip is "no departure", never an error', async () => {
+  // The real feed from about 3:00 to 4:20: its header, no entity. The
+  // timetable, which answers, has the first bus of the morning.
+  stubFetch({
+    [FEED]: encodeFeed({ timestamp: NOW - 20, entities: [] }),
+    '/v5/stoptimes': stopTimesPayload(NOW_MS, [
+      { minutes: 200, stopId: '3407', routeId: '281', shortName: '281' },
+    ]),
+  });
+  const night = await fetchBoard(config, config.watched.stops[0], { now: NOW_MS, mono: 0 });
+  assert.equal(night.incomplete, null);
+  assert.deepEqual(
+    night.departures.map(({ route, minutes, realtime }) => [route, minutes, realtime]),
+    [['281', 200, false]],
+  );
+});
+
+test('a trip cancelled in one of its twin updates is not shown, whichever comes first', async () => {
+  const cancelled = {
+    tripUpdate: {
+      trip: { tripId: 'C1', routeId: '281', scheduleRelationship: 3 },
+      stopTimeUpdates: [],
+    },
+  };
+  const twin = {
+    tripUpdate: {
+      // The twin: modified_trip only, no relationship, the same stop times.
+      trip: { affectedTripId: 'C1' },
+      tripProperties: { tripId: 'C1', tripHeadsign: '8 SACKVILLE TERMINAL' },
+      stopTimeUpdates: [{ stopId: '3407', departure: { time: NOW + 300 } }],
+    },
+  };
+  const kept = {
+    tripUpdate: {
+      trip: { tripId: 'K1', routeId: '281' },
+      stopTimeUpdates: [{ stopId: '3407', departure: { time: NOW + 400 } }],
+    },
+  };
+  for (const entities of [
+    [cancelled, twin, kept],
+    [twin, kept, cancelled],
+  ]) {
+    clearRealtimeCache();
+    stubFetch({ [FEED]: encodeFeed({ timestamp: NOW, entities }) });
+    const board = await fetchDepartures(config, config.watched.stops[0], {
+      now: NOW_MS,
+      mono: 0,
+    });
+    assert.deepEqual(
+      board.map((departure) => departure.tripId),
+      ['K1'],
+    );
+  }
+  // Cancelled by the update that names it as `affected_trip_id` only.
+  clearRealtimeCache();
+  const byModified = {
+    tripUpdate: {
+      trip: { affectedTripId: 'C1', scheduleRelationship: 3 },
+      stopTimeUpdates: [],
+    },
+  };
+  const itself = {
+    tripUpdate: { ...twin.tripUpdate, trip: { tripId: 'C1', routeId: '281' } },
+  };
+  stubFetch({ [FEED]: encodeFeed({ timestamp: NOW, entities: [itself, byModified, kept] }) });
+  const left = await fetchDepartures(config, config.watched.stops[0], { now: NOW_MS, mono: 0 });
+  assert.deepEqual(
+    left.map((departure) => departure.tripId),
+    ['K1'],
+  );
+  // DELETED (7) is a trip that does not run either.
+  clearRealtimeCache();
+  const deleted = {
+    tripUpdate: {
+      trip: { tripId: 'D1', routeId: '281', scheduleRelationship: 7 },
+      stopTimeUpdates: [{ stopId: '3407', departure: { time: NOW + 200 } }],
+    },
+  };
+  stubFetch({ [FEED]: encodeFeed({ timestamp: NOW, entities: [deleted, kept] }) });
+  const board = await fetchDepartures(config, config.watched.stops[0], { now: NOW_MS, mono: 0 });
+  assert.deepEqual(
+    board.map((departure) => departure.tripId),
+    ['K1'],
+  );
+});
+
+test('a feed without any trip, right after one with trips: the last good read stands in a while', async () => {
+  const [stop] = config.watched.stops;
+  const empty = encodeFeed({ timestamp: NOW, entities: [] });
+  const timetable = stopTimesPayload(NOW_MS, [{ minutes: 60, tripId: 'night' }]);
+  let current = feed();
+  stubFetch({ [FEED]: () => current, '/v5/stoptimes': timetable });
+  const ids = async (mono) =>
+    (await fetchBoard(config, stop, { now: NOW_MS, mono })).departures.map(({ tripId }) => tripId);
+  assert.deepEqual(await ids(0), ['soon', 'late', 'night']);
+  current = empty;
+  assert.deepEqual(await ids(60_000), ['soon', 'late', 'night']);
+  assert.deepEqual(await ids(STALE_FEED_MAX_MS - 1), ['soon', 'late', 'night']);
+  // Trips deleted from the feed are no trips.
+  const entity = { isDeleted: true, tripUpdate: { trip: { tripId: 'gone', routeId: '281' } } };
+  current = encodeFeed({ timestamp: NOW, entities: [entity] });
+  assert.deepEqual(await ids(120_000), ['soon', 'late', 'night']);
+  current = empty;
+  // Five minutes later it is believed: the timetable alone.
+  clearBoardMemory();
+  assert.deepEqual(await ids(STALE_FEED_MAX_MS), ['night']);
+  assert.deepEqual(await ids(STALE_FEED_MAX_MS + 60_000), ['night']);
+  // An empty feed after an empty one is a good read.
+  const { mono } = await getTripUpdates(config, { now: NOW_MS, mono: STALE_FEED_MAX_MS + 120_000 });
+  assert.equal(mono, STALE_FEED_MAX_MS + 120_000);
+});
+
+test('without any trip nor a timetable, the departures are unknown, never "no departure"', async () => {
+  stubFetch({ [FEED]: encodeFeed({ timestamp: NOW, entities: [] }) });
+  await assert.rejects(
+    fetchBoard(config, config.watched.stops[0], { now: NOW_MS, mono: 0 }),
+    (err) => /departures unknown/.test(err.userMessage.en),
+  );
+});
+
+test('a feed that fails in any way: the last good read stands in 5 minutes, then the timetable', async () => {
+  const [stop] = config.watched.stops;
+  let current = feed();
+  stubFetch({
+    [FEED]: () => current,
+    '/v5/stoptimes': stopTimesPayload(NOW_MS, [{ minutes: 60, tripId: 'T' }]),
+  });
+  const at = async (mono) => {
+    clearPauses();
+    const board = await fetchBoard(config, stop, { now: NOW_MS, mono });
+    return [board.departures.map(({ tripId }) => tripId).join(), Boolean(board.realtimeDown)];
+  };
+  await at(0);
+  current = { status: 503, body: 'down' };
+  assert.deepEqual(await at(STALE_FEED_MAX_MS - 1000), ['soon,late,T', false]);
+  clearBoardMemory();
+  assert.deepEqual(await at(STALE_FEED_MAX_MS + 1000), ['T', true]);
+  // Asked for now, by a scene: the failure, not the read kept.
+  clearRealtimeCache();
+  current = feed();
+  clearPauses();
+  await getTripUpdates(config, { now: NOW_MS, mono: 0 });
+  current = { status: 503, body: 'down' };
+  await assert.rejects(getTripUpdates(config, { now: NOW_MS, mono: 60_000, fresh: true }), {
+    status: 503,
+  });
+});
+
+test('a paused source counts the minutes in its message, not in the one that stays', async () => {
+  stubFetch({ [FEED]: { status: 503, body: 'down' } });
+  const read = () => getTripUpdates(config, { now: NOW_MS, mono: 0 });
+  await assert.rejects(read(), { status: 503 });
+  await assert.rejects(read(), (err) => {
+    assert.match(err.userMessage.fr, /prochain essai dans \d+ min/);
+    assert.match(err.lastingMessage.fr, /réessaie toute seule/);
+    assert.doesNotMatch(err.lastingMessage.en, /\d/);
+    return true;
+  });
 });

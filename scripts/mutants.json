@@ -102,12 +102,6 @@
     "to": "if (false) {"
   },
   {
-    "name": "route filter ignored",
-    "file": "src/api/realtime.js",
-    "from": "if (stop.routes.length > 0 && !stop.routes.includes(",
-    "to": "if (false && !stop.routes.includes("
-  },
-  {
     "name": "acronyms lower cased",
     "file": "src/network.js",
     "from": "ACRONYMS.has(word.toUpperCase()) ? word.toUpperCase() : word",
@@ -186,12 +180,6 @@
     "to": "const offsets = [0]"
   },
   {
-    "name": "untrusted alerts header without its cause",
-    "file": "src/api/lines.js",
-    "from": "lines: unknownLines(userMessage[language] ?? userMessage.en)",
-    "to": "lines: unknownLines()"
-  },
-  {
     "name": "untrusted alerts header never fails the read",
     "file": "src/api/lines.js",
     "from": "if (untrustedHeaderReads >= UNTRUSTED_HEADER_READS)",
@@ -252,12 +240,6 @@
     "to": ""
   },
   {
-    "name": "NO_EFFECT alerts counted",
-    "file": "src/api/lines.js",
-    "from": "if (alert.effect === ALERT_EFFECT.NO_EFFECT) continue;",
-    "to": ""
-  },
-  {
     "name": "requests failing together counted one by one",
     "file": "src/api/http.js",
     "from": "(last?.order > sentAt ? 0 : 1)",
@@ -306,112 +288,16 @@
     "to": "recordFailure(key, sentAt, null)"
   },
   {
-    "name": "a threshold fires again when the estimate goes back",
-    "file": "src/scenes/triggers.js",
-    "from": "passage.marks.set(threshold, fired ?? false);",
-    "to": "passage.marks.set(threshold, false);"
-  },
-  {
-    "name": "a threshold fired is not remembered",
-    "file": "src/scenes/triggers.js",
-    "from": "        passage.marks.set(threshold, true);\n",
-    "to": ""
-  },
-  {
-    "name": "a bus that appears close by fires",
-    "file": "src/scenes/triggers.js",
-    "from": "} else if (fired === false) {",
-    "to": "} else if (!fired) {"
-  },
-  {
-    "name": "the passages are kept without end",
-    "file": "src/scenes/triggers.js",
-    "from": "time > nowSeconds - SAME_RUN_SECONDS",
-    "to": "true"
-  },
-  {
-    "name": "the bus of tomorrow taken for today's",
-    "file": "src/scenes/triggers.js",
-    "from": "Math.abs(time - departure.time) < SAME_RUN_SECONDS",
-    "to": "true"
-  },
-  {
-    "name": "a departure without a trip is followed",
-    "file": "src/scenes/triggers.js",
-    "from": "    if (!departure.passage) continue;\n",
-    "to": ""
-  },
-  {
-    "name": "an outage forgets the thresholds fired",
-    "file": "src/scenes/triggers.js",
-    "from": "if (!fired) marks.delete(threshold)",
-    "to": "marks.delete(threshold)"
-  },
-  {
-    "name": "an outage keeps the thresholds seen above",
-    "file": "src/scenes/triggers.js",
-    "from": "if (!fired) marks.delete(threshold)",
-    "to": "if (false) marks.delete(threshold)"
-  },
-  {
-    "name": "a bike station keeps its reading in an outage",
-    "file": "src/scenes/triggers.js",
-    "from": "    previousReadings.delete(key);\n",
-    "to": ""
-  },
-  {
     "name": "a changed configuration forgets the buses announced",
     "file": "src/app.js",
     "from": "import { forgetSceneReadings } from",
     "to": "import { clearSceneMemory as forgetSceneReadings } from"
   },
   {
-    "name": "the calls of a loop of the timetable are one",
-    "file": "src/api/transitous.js",
-    "from": "`${gtfsId(entry.tripId)}|${Number.isFinite(scheduled) ? scheduled : at}`",
-    "to": "gtfsId(entry.tripId)"
-  },
-  {
-    "name": "a late bus of the timetable changes passage",
-    "file": "src/api/transitous.js",
-    "from": "Number.isFinite(scheduled) ? scheduled : at}",
-    "to": "at}"
-  },
-  {
-    "name": "the calls of a loop in real time are one",
-    "file": "src/api/realtime.js",
-    "from": "`${stopTime.tripId}|${stopTime.stopSequence ?? ''}`",
-    "to": "stopTime.tripId"
-  },
-  {
-    "name": "a 404 fails the whole stop",
-    "file": "src/api/transitous.js",
-    "from": "reason && reason.status !== 404",
-    "to": "reason"
-  },
-  {
-    "name": "any error of one platform is ignored",
-    "file": "src/api/transitous.js",
-    "from": "if (failed) throw failed.reason;",
-    "to": ""
-  },
-  {
-    "name": "an unknown stop reads as no departure",
-    "file": "src/api/transitous.js",
-    "from": "if (lists.length === 0) throw new DeparturesUnavailableError(code);",
-    "to": ""
-  },
-  {
     "name": "the status is lost",
     "file": "src/api/transitous.js",
     "from": "    this.status = status;\n",
     "to": ""
-  },
-  {
-    "name": "a removed stop is not told from an unknown one",
-    "file": "src/api/transitous.js",
-    "from": "stopByCode(code)?.retired === true",
-    "to": "false"
   },
   {
     "name": "a removed stop is proposed nearby",
@@ -438,52 +324,10 @@
     "to": "retired: false"
   },
   {
-    "name": "an empty feed is no departure at a removed stop",
-    "file": "src/api/realtime.js",
-    "from": "  assertServed(feed, stop, nowSeconds);\n",
-    "to": ""
-  },
-  {
-    "name": "every quiet stop is removed",
-    "file": "src/api/realtime.js",
-    "from": "!stopByCode(stop.id)?.retired || servedAgain",
-    "to": "servedAgain"
-  },
-  {
-    "name": "back in service is forgotten",
-    "file": "src/api/realtime.js",
-    "from": "  servedAgain.add(stop.id);\n",
-    "to": ""
-  },
-  {
-    "name": "the route filter hides the service",
-    "file": "src/api/realtime.js",
-    "from": "{ ...stop, routes: [] }, nowSeconds).length === 0",
-    "to": "stop, nowSeconds).length === 0"
-  },
-  {
-    "name": "back in service survives a reset",
-    "file": "src/api/realtime.js",
-    "from": "  servedAgain.clear();\n",
-    "to": ""
-  },
-  {
     "name": "the poll fails at a removed stop",
     "file": "src/devices/stop.js",
     "from": "        unavailable = err;\n",
     "to": "        throw err;\n"
-  },
-  {
-    "name": "other errors read as removed",
-    "file": "src/devices/stop.js",
-    "from": "if (!(err instanceof DeparturesUnavailableError && err.retired)) throw err;",
-    "to": ""
-  },
-  {
-    "name": "an outage is not an outage any more",
-    "file": "src/devices/stop.js",
-    "from": "DeparturesUnavailableError && err.retired",
-    "to": "DeparturesUnavailableError"
   },
   {
     "name": "the summary says no departure",
@@ -504,28 +348,10 @@
     "to": ""
   },
   {
-    "name": "the scene action fails",
-    "file": "src/scenes/actions.js",
-    "from": "if (!(err instanceof DeparturesUnavailableError)) throw err;",
-    "to": "throw err;"
-  },
-  {
-    "name": "the scene action hides an outage",
-    "file": "src/scenes/actions.js",
-    "from": "if (!(err instanceof DeparturesUnavailableError)) throw err;",
-    "to": ""
-  },
-  {
     "name": "the count of an unknown board is 0",
     "file": "src/scenes/actions.js",
     "from": "        count: null,",
     "to": "        count: 0,"
-  },
-  {
-    "name": "the card hides the reason",
-    "file": "src/widgets/index.js",
-    "from": " || err instanceof DeparturesUnavailableError",
-    "to": ""
   },
   {
     "name": "a served stop is dropped as unserved",
@@ -798,15 +624,2067 @@
     "to": "long"
   },
   {
-    "name": "an unknown line forgets its status",
-    "file": "src/scenes/triggers.js",
-    "from": "lines ? lastKnownLines(previous, reading) : reading",
-    "to": "reading"
-  },
-  {
     "name": "a line keeps its first status for ever",
     "file": "src/scenes/triggers.js",
     "from": "line.status === LINE_STATUS.UNKNOWN ? (before.get(line.id) ?? line) : line",
     "to": "before.get(line.id) ?? line"
+  },
+  {
+    "name": "empty feed decoded as no departure",
+    "file": "src/api/realtime.js",
+    "from": "if (buffer.length === 0) throw new GtfsRealtimeDecodeError('empty feed');",
+    "to": ""
+  },
+  {
+    "name": "the localized title is read as a plain text",
+    "file": "src/widgets/index.js",
+    "from": "name !== null && typeof name === 'object'",
+    "to": "false"
+  },
+  {
+    "name": "JSON deleted alert kept",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "if (pick(entity, 'is_deleted', 'isDeleted') === true) continue;",
+    "to": ""
+  },
+  {
+    "name": "JSON string read as a number",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "(Number.isSafeInteger(value) && value >= 0 ? value : undefined)",
+    "to": "(value === undefined || value === null ? undefined : Number(value))"
+  },
+  {
+    "name": "JSON empty string kept as an id",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "(typeof value === 'string' && value !== '' ? value : undefined)",
+    "to": "(typeof value === 'string' ? value : undefined)"
+  },
+  {
+    "name": "JSON entity count unbounded",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "if (entities.length > MAX_JSON_ALERTS) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "JSON empty body read as no alert",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "if (text.trim() === '') throw new GtfsRealtimeDecodeError('empty alerts feed');",
+    "to": "if (text.trim() === '') return { timestamp: Math.floor(Date.now() / 1000), alerts: [] };"
+  },
+  {
+    "name": "JSON translations unbounded",
+    "file": "src/api/gtfsRealtime.js",
+    "from": ".slice(0, 16)",
+    "to": ""
+  },
+  {
+    "name": "JSON lists unbounded",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "found.slice(0, 256)",
+    "to": "found"
+  },
+  {
+    "name": "negative JSON time accepted",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "value >= 0 ? value : undefined);",
+    "to": "true ? value : undefined);"
+  },
+  {
+    "name": "numeric JSON id ignored",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "if (Number.isSafeInteger(value) && value >= 0) return String(value);",
+    "to": ""
+  },
+  {
+    "name": "trip_properties headsign not read",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "          headsign: tripUpdate.properties.headsign || undefined,\n",
+    "to": ""
+  },
+  {
+    "name": "feed headsign unbounded",
+    "file": "src/api/gtfsRealtime.js",
+    "from": ".slice(0, MAX_FEED_HEADSIGN)",
+    "to": ""
+  },
+  {
+    "name": "trip_properties trip_id not read",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "        tripUpdate?.properties.tripId ||\n",
+    "to": ""
+  },
+  {
+    "name": "an unnamed planned route left out silently",
+    "file": "src/api/board.js",
+    "from": "      unknownRoutes += 1;\n",
+    "to": ""
+  },
+  {
+    "name": "a rail station without a timetable is an empty board",
+    "file": "src/api/board.js",
+    "from": "if (source === 'schedule' && timetable.error) throw timetable.error;",
+    "to": ""
+  },
+  {
+    "name": "an uncertain empty board read as no departure",
+    "file": "src/api/board.js",
+    "from": "if (missing && departures.length === 0) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "the time of the timetable without the delay",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "event.time - (event.delay ?? 0)",
+    "to": "event.time"
+  },
+  {
+    "name": "an answer without a list read as empty",
+    "file": "src/api/transitous.js",
+    "from": "if (!Array.isArray(payload?.stopTimes)) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "the timetable never read again",
+    "file": "src/api/transitous.js",
+    "from": "sinceAttempt >= TIMETABLE_REFRESH_MS",
+    "to": "false"
+  },
+  {
+    "name": "a timetable older than 6 h kept",
+    "file": "src/api/transitous.js",
+    "from": "age >= TIMETABLE_MAX_MS",
+    "to": "false"
+  },
+  {
+    "name": "a clock going back keeps the timetable fresh",
+    "file": "src/api/transitous.js",
+    "from": "if (sinceAttempt < 0 || ",
+    "to": "if ("
+  },
+  {
+    "name": "a failure tried again at once",
+    "file": "src/api/transitous.js",
+    "from": "if (sinceAttempt < TIMETABLE_RETRY_MS) return false;",
+    "to": ""
+  },
+  {
+    "name": "two reads of a timetable at once",
+    "file": "src/api/transitous.js",
+    "from": "if (!entry.pending && due(",
+    "to": "if (due("
+  },
+  {
+    "name": "a refresh waited for",
+    "file": "src/api/transitous.js",
+    "from": "if (entry.pending && !usable(entry, nowSeconds, mono)) await entry.pending;",
+    "to": "if (entry.pending) await entry.pending;"
+  },
+  {
+    "name": "incomplete not in the summary",
+    "file": "src/devices/stop.js",
+    "from": "incomplete && labels.incomplete]",
+    "to": "null]"
+  },
+  {
+    "name": "a blank route on the device",
+    "file": "src/devices/stop.js",
+    "from": "text: departure ? shownRoute(departure) : ''",
+    "to": "text: departure ? departure.route : ''"
+  },
+  {
+    "name": "a blank route in the summary",
+    "file": "src/devices/stop.js",
+    "from": "`${shownRoute(departure)} ${",
+    "to": "`${departure.route} ${"
+  },
+  {
+    "name": "the message of Transitous not on the card",
+    "file": "src/widgets/index.js",
+    "from": "if (err.userMessage) {",
+    "to": "if (err.userMessage && err.name === 'RealtimeApiError') {"
+  },
+  {
+    "name": "incomplete not on the card",
+    "file": "src/widgets/index.js",
+    "from": "const missing = realtimeDown?.note ?? incomplete;",
+    "to": "const missing = realtimeDown?.note;"
+  },
+  {
+    "name": "a scene told \"0\" on an incomplete list",
+    "file": "src/scenes/actions.js",
+    "from": "if (departures.length === 0 && incomplete) throw new Error(incomplete[config.language]);",
+    "to": ""
+  },
+  {
+    "name": "a scene not told of an unnamed route",
+    "file": "src/scenes/actions.js",
+    "from": "route !== '' && board.departures.some((departure) => !departure.route)",
+    "to": "false"
+  },
+  {
+    "name": "a blank route in the scene event",
+    "file": "src/scenes/triggers.js",
+    "from": "route: shownRoute(departure),",
+    "to": "route: departure.route,"
+  },
+  {
+    "name": "a description asked again every time",
+    "file": "src/api/transitous.js",
+    "from": "if (description && age >= 0 && age < DESCRIPTION_MAX_MS) return description;",
+    "to": ""
+  },
+  {
+    "name": "a mark fires again when the estimate swings",
+    "file": "src/scenes/triggers.js",
+    "from": "        if (passage.fired.has(mark)) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "a run that appears near fires",
+    "file": "src/scenes/triggers.js",
+    "from": "      if (!passage.above.has(threshold)) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "the runs are never forgotten",
+    "file": "src/scenes/triggers.js",
+    "from": "now - run.seenAt > FORGET_RUN_MS",
+    "to": "false"
+  },
+  {
+    "name": "a run is forgotten while it is listed",
+    "file": "src/scenes/triggers.js",
+    "from": "    run.seenAt = now;\n",
+    "to": "    run.seenAt ??= now;\n"
+  },
+  {
+    "name": "an outage compares across the hole",
+    "file": "src/scenes/triggers.js",
+    "from": "      passage.above.clear();\n",
+    "to": ""
+  },
+  {
+    "name": "an outage forgets what was sent",
+    "file": "src/scenes/triggers.js",
+    "from": "      passage.above.clear();\n",
+    "to": "      passage.above.clear();\n      passage.fired.clear();\n"
+  },
+  {
+    "name": "the scene is told that a scheduled time is tracked",
+    "file": "src/scenes/triggers.js",
+    "from": "return { realtime: departure.realtime,",
+    "to": "return { realtime: true,"
+  },
+  {
+    "name": "the words of the scene do not tell tracked from scheduled",
+    "file": "src/scenes/triggers.js",
+    "from": "departure.realtime ? TIMING_LABELS.live : TIMING_LABELS.scheduled",
+    "to": "TIMING_LABELS.live"
+  },
+  {
+    "name": "the trigger does not say how the time is known",
+    "file": "src/scenes/triggers.js",
+    "from": "      ...timingOf(departure, language),\n",
+    "to": ""
+  },
+  {
+    "name": "the action does not say how the time is known",
+    "file": "src/scenes/actions.js",
+    "from": "      ...timingOf(next, config.language),\n",
+    "to": ""
+  },
+  {
+    "name": "the action does not say it of the following one",
+    "file": "src/scenes/actions.js",
+    "from": "following?.realtime ?? null",
+    "to": "null"
+  },
+  {
+    "name": "an event refused by Gladys is lost",
+    "file": "src/scenes/triggers.js",
+    "from": "      if (wasNotTaken(err)) refused?.();\n",
+    "to": ""
+  },
+  {
+    "name": "a lost answer sent again",
+    "file": "src/scenes/triggers.js",
+    "from": "if (wasNotTaken(err)) refused?.();",
+    "to": "refused?.();"
+  },
+  {
+    "name": "a refusal of Gladys not told from a lost answer",
+    "file": "src/scenes/triggers.js",
+    "from": "  if (err instanceof GladysApiError) return true;\n",
+    "to": ""
+  },
+  {
+    "name": "a connection refused taken for a lost answer",
+    "file": "src/scenes/triggers.js",
+    "from": "  'ECONNREFUSED',\n",
+    "to": ""
+  },
+  {
+    "name": "a name not found taken for a lost answer",
+    "file": "src/scenes/triggers.js",
+    "from": "  'ENOTFOUND',\n",
+    "to": ""
+  },
+  {
+    "name": "a name server not answering taken for a lost answer",
+    "file": "src/scenes/triggers.js",
+    "from": "  'EAI_AGAIN',\n",
+    "to": ""
+  },
+  {
+    "name": "a connection timeout taken for a lost answer",
+    "file": "src/scenes/triggers.js",
+    "from": "  'UND_ERR_CONNECT_TIMEOUT',\n",
+    "to": ""
+  },
+  {
+    "name": "a host unreachable taken for a lost answer",
+    "file": "src/scenes/triggers.js",
+    "from": " || cause?.syscall === 'connect'",
+    "to": ""
+  },
+  {
+    "name": "any network error taken for a connection never made",
+    "file": "src/scenes/triggers.js",
+    "from": "cause?.syscall === 'connect'",
+    "to": "cause?.syscall"
+  },
+  {
+    "name": "the errors of several addresses not read",
+    "file": "src/scenes/triggers.js",
+    "from": ", ...(err?.cause?.errors ?? [])",
+    "to": ""
+  },
+  {
+    "name": "a refused event tried again at every read",
+    "file": "src/scenes/triggers.js",
+    "from": "passage.refused = new Set();",
+    "to": ""
+  },
+  {
+    "name": "a refused mark sent again although a lower one is true",
+    "file": "src/scenes/triggers.js",
+    "from": "DEPARTURE_THRESHOLDS.find((threshold) => departure.minutes <= threshold);",
+    "to": "DEPARTURE_THRESHOLDS.findLast(\n      (threshold) => departure.minutes <= threshold && run.above.has(threshold),\n    );"
+  },
+  {
+    "name": "a refused mark sent again although it is not true any more",
+    "file": "src/scenes/triggers.js",
+    "from": "DEPARTURE_THRESHOLDS.find((threshold) => departure.minutes <= threshold);",
+    "to": "DEPARTURE_THRESHOLDS.find((threshold) => departure.minutes <= threshold + 1);"
+  },
+  {
+    "name": "a refused event sent again for a bus that has left",
+    "file": "src/scenes/triggers.js",
+    "from": "    if (departure.gone) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "a refused event sent again across an outage",
+    "file": "src/scenes/triggers.js",
+    "from": "      passage.refused.clear();\n",
+    "to": ""
+  },
+  {
+    "name": "a refused event sent again for each line of the same run",
+    "file": "src/scenes/triggers.js",
+    "from": "refused.get(passage)?.delete(",
+    "to": "refused.get(passage)?.has("
+  },
+  {
+    "name": "the bodies cut one after the other not counted",
+    "file": "src/api/http.js",
+    "from": "failuresInARow(bodyFailures.get(key), sentAt)",
+    "to": "1"
+  },
+  {
+    "name": "the place of a cut body forgotten",
+    "file": "src/api/http.js",
+    "from": "bodyFailures.set(key, { failures, order: ++events });",
+    "to": "bodyFailures.set(key, { failures, order: 0 });"
+  },
+  {
+    "name": "a good answer already on its way lifts the pause",
+    "file": "src/api/http.js",
+    "from": "if (pause.order < sentAt) pauses.delete(key);",
+    "to": "if (pause) pauses.delete(key);"
+  },
+  {
+    "name": "a failure after a restored pause not counted",
+    "file": "src/api/http.js",
+    "from": "failures, order: 0 });",
+    "to": "failures, order: Infinity });"
+  },
+  {
+    "name": "the marks of a bus already gone start scenes",
+    "file": "src/scenes/triggers.js",
+    "from": "    if (departure.gone) continue;\n",
+    "to": "    if (departure.gone && !run.above.size) continue;\n"
+  },
+  {
+    "name": "a good answer already on its way does not reset the count of failures",
+    "file": "src/api/http.js",
+    "from": "else if (pause.failures > 1) pause.failures = 1;",
+    "to": "else if (pause.failures > 1) return;"
+  },
+  {
+    "name": "a good answer already on its way forgets the pause",
+    "file": "src/api/http.js",
+    "from": "else if (pause.failures > 1) pause.failures = 1;",
+    "to": "else if (pause.failures > 1) pauses.delete(key);"
+  },
+  {
+    "name": "the timetable not on the board",
+    "file": "src/api/board.js",
+    "from": "  for (const entry of timetable.departures) {\n    const { tripId, route, headsign, scheduled } = entry;",
+    "to": "  for (const entry of []) {\n    const { tripId, route, headsign, scheduled } = entry;"
+  },
+  {
+    "name": "a feed run of any day taken for the scheduled one",
+    "file": "src/api/board.js",
+    "from": "  if (run.startDate === entry.date) return near || run.time === undefined;",
+    "to": "  return near;"
+  },
+  {
+    "name": "an undated run taken for the one of tomorrow",
+    "file": "src/api/board.js",
+    "from": "if (!run.startDate || !entry.date) return near;",
+    "to": "if (!run.startDate || !entry.date) return true;"
+  },
+  {
+    "name": "an undated run taken for none",
+    "file": "src/api/board.js",
+    "from": "if (!run.startDate || !entry.date) return near;",
+    "to": "if (!run.startDate || !entry.date) return false;"
+  },
+  {
+    "name": "24:05 is not 0:05",
+    "file": "src/api/board.js",
+    "from": "(Number(hours) % 24) * 60",
+    "to": "Number(hours) * 60"
+  },
+  {
+    "name": "a detoured trip without its route",
+    "file": "src/api/board.js",
+    "from": "labelOf(stopTime) ?? named.get(stopTime.tripId) ?? ''",
+    "to": "labelOf(stopTime) ?? ''"
+  },
+  {
+    "name": "the twin of a cancelled trip shown",
+    "file": "src/api/board.js",
+    "from": "feed.runs.some((run) => run.cancelled && sameTrip(run, stopTime))",
+    "to": "false"
+  },
+  {
+    "name": "a cancelled trip shown",
+    "file": "src/api/board.js",
+    "from": "CANCELLED.has(stopTime.tripScheduleRelationship) ||\n",
+    "to": "false ||\n"
+  },
+  {
+    "name": "one scheduled bus for two tracked ones",
+    "file": "src/api/board.js",
+    "from": "    paired.set(call, entry);\n    taken.add(entry);\n  };",
+    "to": "    paired.set(call, entry);\n  };"
+  },
+  {
+    "name": "the first scheduled bus, not the closest",
+    "file": "src/api/board.js",
+    "from": "      .sort((a, b) => apart(call, a) - apart(call, b));",
+    "to": ";"
+  },
+  {
+    "name": "an arrival taken for a renamed departure",
+    "file": "src/api/board.js",
+    "from": "call.route && !call.lastListed && call.time < until",
+    "to": "call.route && call.time < until"
+  },
+  {
+    "name": "a trip later than the timetable read taken for a stranger",
+    "file": "src/api/board.js",
+    "from": "!call.lastListed && call.time < until &&",
+    "to": "!call.lastListed &&"
+  },
+  {
+    "name": "a trip the timetable has taken for a stranger",
+    "file": "src/api/board.js",
+    "from": " && !listed.has(call.tripId)",
+    "to": ""
+  },
+  {
+    "name": "a stranger takes the place of a trip the feed follows",
+    "file": "src/api/board.js",
+    "from": "!runs.some((run) => sameRun(run, entry, nowSeconds))",
+    "to": "true"
+  },
+  {
+    "name": "a renamed trip on another route",
+    "file": "src/api/board.js",
+    "from": "    call.route === entry.route &&\n",
+    "to": ""
+  },
+  {
+    "name": "a renamed trip of another day",
+    "file": "src/api/board.js",
+    "from": "    sameDay(call, entry, nowSeconds) &&\n",
+    "to": ""
+  },
+  {
+    "name": "a renamed trip an hour away",
+    "file": "src/api/board.js",
+    "from": "apart(call, entry) < SAME_START_SECONDS",
+    "to": "true"
+  },
+  {
+    "name": "the start time not compared",
+    "file": "src/api/board.js",
+    "from": "alike(call, entry) && startOf(call) === startOf(entry)",
+    "to": "false"
+  },
+  {
+    "name": "the planned minute not compared",
+    "file": "src/api/board.js",
+    "from": "Math.abs(call.time - call.delay - entry.scheduled) < SAME_MINUTE_SECONDS",
+    "to": "false"
+  },
+  {
+    "name": "any minute taken for the planned one",
+    "file": "src/api/board.js",
+    "from": "Math.abs(call.time - call.delay - entry.scheduled) < SAME_MINUTE_SECONDS",
+    "to": "true"
+  },
+  {
+    "name": "an extra trip replaces a scheduled one",
+    "file": "src/api/board.js",
+    "from": "        call.tripScheduleRelationship === TRIP_SCHEDULE_RELATIONSHIP.SCHEDULED,\n",
+    "to": "        true,\n"
+  },
+  {
+    "name": "a trip that starts at another time taken for the nearest",
+    "file": "src/api/board.js",
+    "from": "            (startOf(call) === null || startOf(entry) === null) &&\n",
+    "to": ""
+  },
+  {
+    "name": "a trip with another planned minute taken for the nearest",
+    "file": "src/api/board.js",
+    "from": "        call.delay === undefined &&\n",
+    "to": ""
+  },
+  {
+    "name": "the nearest at any distance",
+    "file": "src/api/board.js",
+    "from": "apart(call, entry) < RENAMED_SECONDS",
+    "to": "true"
+  },
+  {
+    "name": "the nearest not looked for",
+    "file": "src/api/board.js",
+    "from": "apart(call, entry) < RENAMED_SECONDS",
+    "to": "false"
+  },
+  {
+    "name": "the order of the feed, not the closest pair",
+    "file": "src/api/board.js",
+    "from": ".sort((a, b) => apart(a.call, a.entry) - apart(b.call, b.entry))",
+    "to": ""
+  },
+  {
+    "name": "what the feed said is never forgotten",
+    "file": "src/api/board.js",
+    "from": "if (time < nowSeconds - KEEP_SEEN_SECONDS) seen.delete(key);",
+    "to": ""
+  },
+  {
+    "name": "what the feed said is not remembered",
+    "file": "src/api/board.js",
+    "from": "for (const [key, time] of latest) seen.set(key, time);",
+    "to": ""
+  },
+  {
+    "name": "a bus gone by early comes back",
+    "file": "src/api/board.js",
+    "from": "if (gone || seen.get(callKey(entry)) <= nowSeconds) continue;",
+    "to": "if (gone) continue;"
+  },
+  {
+    "name": "a bus that left the feed before it came is hidden",
+    "file": "src/api/board.js",
+    "from": "seen.get(callKey(entry)) <= nowSeconds",
+    "to": "seen.has(callKey(entry))"
+  },
+  {
+    "name": "a direction when the route goes two ways",
+    "file": "src/api/board.js",
+    "from": "others.length === 0 ? (headsign ?? '') : ''",
+    "to": "headsign ?? ''"
+  },
+  {
+    "name": "a guessed bus gives its direction",
+    "file": "src/api/board.js",
+    "from": "(known.has(call.tripId) && entry?.headsign)",
+    "to": "entry?.headsign"
+  },
+  {
+    "name": "the direction of the feed ignored",
+    "file": "src/api/board.js",
+    "from": "headsign: call.headsign\n",
+    "to": "headsign: false\n"
+  },
+  {
+    "name": "a bus stays after its time",
+    "file": "src/api/board.js",
+    "from": "if (time < nowSeconds - DEPARTED_GRACE_SECONDS || minutes",
+    "to": "if (minutes"
+  },
+  {
+    "name": "a wait of 999 minutes shown",
+    "file": "src/api/board.js",
+    "from": "|| minutes >= BOARD_MINUTES) return;",
+    "to": ") return;"
+  },
+  {
+    "name": "the route filter ignored",
+    "file": "src/api/board.js",
+    "from": "if (stop.routes.length > 0 && !stop.routes.includes(normalizeRoute(route))) return;",
+    "to": ""
+  },
+  {
+    "name": "a bus gone not marked",
+    "file": "src/api/board.js",
+    "from": "gone: time < nowSeconds });",
+    "to": "gone: false });"
+  },
+  {
+    "name": "the run of a renamed trip is not the scheduled one",
+    "file": "src/api/board.js",
+    "from": "    if (entry) return runKey(entry);\n",
+    "to": ""
+  },
+  {
+    "name": "the undated twin of a trip is another bus",
+    "file": "src/api/board.js",
+    "from": "date: dated?.startDate",
+    "to": "date: call.startDate"
+  },
+  {
+    "name": "a skipped stop shown",
+    "file": "src/api/board.js",
+    "from": "if (call.cancelled || call.skipped) continue;",
+    "to": "if (call.cancelled) continue;"
+  },
+  {
+    "name": "a trip shown at each of its updates",
+    "file": "src/api/board.js",
+    "from": "if (call.tripId && followed.has(run)) continue;",
+    "to": ""
+  },
+  {
+    "name": "trips without a name are one bus",
+    "file": "src/api/board.js",
+    "from": "if (call.tripId && followed.has(run)) continue;",
+    "to": "if (followed.has(run)) continue;"
+  },
+  {
+    "name": "a scene follows a trip without a name",
+    "file": "src/api/board.js",
+    "from": "run: call.tripId ? run : undefined",
+    "to": "run"
+  },
+  {
+    "name": "a scheduled bus the timetable cancels shown",
+    "file": "src/api/board.js",
+    "from": "if (entry.cancelled || !entry.boarding",
+    "to": "if (!entry.boarding"
+  },
+  {
+    "name": "a scheduled stop to alight only shown",
+    "file": "src/api/board.js",
+    "from": "entry.cancelled || !entry.boarding || given",
+    "to": "entry.cancelled || given"
+  },
+  {
+    "name": "a skipped or renamed bus back as scheduled",
+    "file": "src/api/board.js",
+    "from": "|| given.has(entry) || followed.has(run)) continue;",
+    "to": "|| followed.has(run)) continue;"
+  },
+  {
+    "name": "a loop scheduled twice shown twice",
+    "file": "src/api/board.js",
+    "from": "|| given.has(entry) || followed.has(run)) continue;",
+    "to": "|| given.has(entry)) continue;"
+  },
+  {
+    "name": "a bus listed without a time hidden",
+    "file": "src/api/board.js",
+    "from": "return !calls.some((call) => sameTrip(call, run));",
+    "to": "return true;"
+  },
+  {
+    "name": "the first pass of a loop hides the second",
+    "file": "src/api/board.js",
+    "from": "if (scheduled >= nowSeconds - DEPARTED_GRACE_SECONDS) followed.add(run);",
+    "to": "followed.add(run);"
+  },
+  {
+    "name": "a rare route not looked for further",
+    "file": "src/api/board.js",
+    "from": "while (timetable.until < nowSeconds + BOARD_MINUTES * 60 && !serves(timetable))",
+    "to": "while (false)"
+  },
+  {
+    "name": "a timetable read further for nothing",
+    "file": "src/api/board.js",
+    "from": " && !serves(timetable)) {",
+    "to": ") {"
+  },
+  {
+    "name": "the timetable down fails the tracked buses",
+    "file": "src/api/board.js",
+    "from": "const timetableRead = timetableFor(stop, clock).catch((error) => ({ ...NO_TIMETABLE, error }));",
+    "to": "const timetableRead = timetableFor(stop, clock);"
+  },
+  {
+    "name": "the timetable down not said",
+    "file": "src/api/board.js",
+    "from": "if (timetable.error || (cutShort && few))",
+    "to": "if (cutShort && few)"
+  },
+  {
+    "name": "a timetable running low not said",
+    "file": "src/api/board.js",
+    "from": "if (timetable.error || (cutShort && few))",
+    "to": "if (timetable.error)"
+  },
+  {
+    "name": "a timetable not renewed said missing at once",
+    "file": "src/api/board.js",
+    "from": "(cutShort && few)",
+    "to": "cutShort"
+  },
+  {
+    "name": "a timetable read to its end said cut short",
+    "file": "src/api/board.js",
+    "from": "timetable.failing && timetable.until < until",
+    "to": "timetable.failing"
+  },
+  {
+    "name": "a timetable that does not cover today not said",
+    "file": "src/api/board.js",
+    "from": "else if (!covered) missing = TIMETABLE_OUTDATED;",
+    "to": ""
+  },
+  {
+    "name": "the timetable of the neighbours read",
+    "file": "src/api/transitous.js",
+    "from": "exactRadius: 'true'",
+    "to": "exactRadius: 'false'"
+  },
+  {
+    "name": "a station without departures not asked around",
+    "file": "src/api/transitous.js",
+    "from": "payload.stopTimes.length === 0 && station && !around",
+    "to": "false"
+  },
+  {
+    "name": "a plain stop asked around",
+    "file": "src/api/transitous.js",
+    "from": "payload.stopTimes.length === 0 && station && !around",
+    "to": "payload.stopTimes.length === 0 && !around"
+  },
+  {
+    "name": "the day of service not read",
+    "file": "src/api/transitous.js",
+    "from": "return { tripId: gtfsId(transitousId), date, startTime };",
+    "to": "return { tripId: gtfsId(transitousId), startTime };"
+  },
+  {
+    "name": "the start time not read",
+    "file": "src/api/transitous.js",
+    "from": "return { tripId: gtfsId(transitousId), date, startTime };",
+    "to": "return { tripId: gtfsId(transitousId), date };"
+  },
+  {
+    "name": "the predicted time taken for the planned one",
+    "file": "src/api/transitous.js",
+    "from": "entry?.place?.scheduledDeparture ?? entry?.place?.departure",
+    "to": "entry?.place?.departure"
+  },
+  {
+    "name": "a cancelled trip of the timetable kept",
+    "file": "src/api/transitous.js",
+    "from": "entry.cancelled === true || ",
+    "to": ""
+  },
+  {
+    "name": "a stop to alight only not told",
+    "file": "src/api/transitous.js",
+    "from": "boarding: place.pickupType !== 'NOT_ALLOWED'",
+    "to": "boarding: true"
+  },
+  {
+    "name": "the other bays not dropped",
+    "file": "src/api/transitous.js",
+    "from": "      .filter((entry) => ids.has(gtfsId(entry?.place?.stopId)))\n",
+    "to": ""
+  },
+  {
+    "name": "an answer cut at its limit taken for the end",
+    "file": "src/api/transitous.js",
+    "from": "list.length < TIMETABLE_COUNT ? Infinity",
+    "to": "true ? Infinity"
+  },
+  {
+    "name": "an answer read to its end taken for cut",
+    "file": "src/api/transitous.js",
+    "from": "list.length < TIMETABLE_COUNT ? Infinity : (timeOf(list.at(-1)) ?? -Infinity)",
+    "to": "timeOf(list.at(-1)) ?? -Infinity"
+  },
+  {
+    "name": "a departure read twice listed twice",
+    "file": "src/api/transitous.js",
+    "from": "const callOf = ({ tripId, date, scheduled }) => `${tripId}|${date}|${scheduled}`;",
+    "to": "const callOf = () => Symbol('call');"
+  },
+  {
+    "name": "a route nobody boards in the description",
+    "file": "src/api/transitous.js",
+    "from": "    if (!boarding) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "a timetable run out still used",
+    "file": "src/api/transitous.js",
+    "from": "return entry.until >= nowSeconds;",
+    "to": "return true;"
+  },
+  {
+    "name": "an unknown stop asked every 5 minutes",
+    "file": "src/api/transitous.js",
+    "from": "  if (error.status === 404) return TIMETABLE_REFRESH_MS;\n",
+    "to": ""
+  },
+  {
+    "name": "a failed timetable waits half an hour",
+    "file": "src/api/transitous.js",
+    "from": "TIMETABLE_RETRY_MS * 2 ** (failures - 1)",
+    "to": "TIMETABLE_REFRESH_MS"
+  },
+  {
+    "name": "a timetable about to run out not read again",
+    "file": "src/api/transitous.js",
+    "from": "return entry.until < nowSeconds + TIMETABLE_REFRESH_MS / 1000;",
+    "to": "return false;"
+  },
+  {
+    "name": "a timetable read every 5 minutes",
+    "file": "src/api/transitous.js",
+    "from": "return entry.until < nowSeconds + TIMETABLE_REFRESH_MS / 1000;",
+    "to": "return true;"
+  },
+  {
+    "name": "the late buses forgotten at a refresh",
+    "file": "src/api/transitous.js",
+    "from": "scheduled < nowSeconds && scheduled >= nowSeconds - KEEP_PAST_SECONDS",
+    "to": "false"
+  },
+  {
+    "name": "the past departures kept for ever",
+    "file": "src/api/transitous.js",
+    "from": "scheduled < nowSeconds && scheduled >= nowSeconds - KEEP_PAST_SECONDS",
+    "to": "scheduled < nowSeconds"
+  },
+  {
+    "name": "what was read before lost by a further read",
+    "file": "src/api/transitous.js",
+    "from": "further ? true : scheduled < nowSeconds",
+    "to": "scheduled < nowSeconds"
+  },
+  {
+    "name": "the reads further ahead never allowed again",
+    "file": "src/api/transitous.js",
+    "from": "entry.further = further ? entry.further + 1 : 0;",
+    "to": "entry.further += further ? 1 : 0;"
+  },
+  {
+    "name": "the first read starts now",
+    "file": "src/api/transitous.js",
+    "from": "? undefined : nowSeconds - TIMETABLE_PAST_SECONDS",
+    "to": "? undefined : undefined"
+  },
+  {
+    "name": "every read starts in the past",
+    "file": "src/api/transitous.js",
+    "from": "usable(entry, nowSeconds, mono) ? undefined : nowSeconds - TIMETABLE_PAST_SECONDS",
+    "to": "nowSeconds - TIMETABLE_PAST_SECONDS"
+  },
+  {
+    "name": "a failing timetable not told",
+    "file": "src/api/transitous.js",
+    "from": "failing: error !== null",
+    "to": "failing: false"
+  },
+  {
+    "name": "the reads further ahead without a limit",
+    "file": "src/api/transitous.js",
+    "from": "&& entry.further < MAX_FURTHER_READS",
+    "to": ""
+  },
+  {
+    "name": "a timetable read to its end asked further",
+    "file": "src/api/transitous.js",
+    "from": "if (entry.until !== Infinity && !entry.error",
+    "to": "if (!entry.error"
+  },
+  {
+    "name": "a failing timetable asked further",
+    "file": "src/api/transitous.js",
+    "from": "entry.until !== Infinity && !entry.error &&",
+    "to": "entry.until !== Infinity &&"
+  },
+  {
+    "name": "a further read starts from now",
+    "file": "src/api/transitous.js",
+    "from": "      from: entry.until,\n",
+    "to": "      from: nowSeconds,\n"
+  },
+  {
+    "name": "the askers of the same departures further ahead all ask",
+    "file": "src/api/transitous.js",
+    "from": "  while (entry.pending) await entry.pending;\n",
+    "to": ""
+  },
+  {
+    "name": "a read further ahead made again by who waited for it",
+    "file": "src/api/transitous.js",
+    "from": "  if (entry.until > until) return shared(entry);\n",
+    "to": ""
+  },
+  {
+    "name": "an empty timetable covers today",
+    "file": "src/api/transitous.js",
+    "from": "return ahead(await timetableOf(NETWORK.timetableLandmark, { mono, now }));",
+    "to": "return Boolean(await timetableOf(NETWORK.timetableLandmark, { mono, now }));"
+  },
+  {
+    "name": "a landmark not answering covers today",
+    "file": "src/api/transitous.js",
+    "from": "  } catch {\n    return null;\n  }\n}\n\n/**\n * The routes calling",
+    "to": "  } catch {\n    return true;\n  }\n}\n\n/**\n * The routes calling"
+  },
+  {
+    "name": "the landmark asked although another stop answers",
+    "file": "src/api/transitous.js",
+    "from": "if (usable(entry, nowSeconds, mono) && ahead(entry)) return true;",
+    "to": ""
+  },
+  {
+    "name": "a description asked again every half hour",
+    "file": "src/api/transitous.js",
+    "from": "age >= 0 && age < DESCRIPTION_MAX_MS",
+    "to": "age >= 0 && age < TIMETABLE_REFRESH_MS"
+  },
+  {
+    "name": "the last stop listed not marked",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "lastListed: index >= atLastStop",
+    "to": "lastListed: false"
+  },
+  {
+    "name": "the first of two updates of the last stop not marked",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "if (stopId !== lastStopId) atLastStop = updates.length;",
+    "to": "atLastStop = updates.length;"
+  },
+  {
+    "name": "the start time of the trip not read",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "trip.startTime = reader.readString();",
+    "to": "reader.readString();"
+  },
+  {
+    "name": "the start time of the trip not given",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "          startTime,\n          lastListed",
+    "to": "          lastListed"
+  },
+  {
+    "name": "the scenes made before the choice never start",
+    "file": "src/scenes/triggers.js",
+    "from": "? ['LEGACY', 'LIVE', 'ALL']",
+    "to": "? ['LIVE', 'ALL']"
+  },
+  {
+    "name": "a scheduled bus starts the scenes that wait for a tracked one",
+    "file": "src/scenes/triggers.js",
+    "from": ": ['ALL'];",
+    "to": ": ['LIVE', 'ALL'];"
+  },
+  {
+    "name": "a tracked bus does not start the scenes that take both",
+    "file": "src/scenes/triggers.js",
+    "from": "? ['LEGACY', 'LIVE', 'ALL']",
+    "to": "? ['LEGACY', 'LIVE']"
+  },
+  {
+    "name": "the first trigger tells the choice it has not",
+    "file": "src/scenes/triggers.js",
+    "from": "LEGACY: { key: SCENE_TRIGGERS.DEPARTURE_APPROACHING, data: {} }",
+    "to": "LEGACY: { key: SCENE_TRIGGERS.DEPARTURE_APPROACHING, data: { tracking: TRACKING.LIVE } }"
+  },
+  {
+    "name": "one mark for every kind of scene",
+    "file": "src/scenes/triggers.js",
+    "from": "const mark = `${answer}:${threshold}`;",
+    "to": "const mark = `${threshold}`;"
+  },
+  {
+    "name": "scheduled then tracked fires twice",
+    "file": "src/scenes/triggers.js",
+    "from": "const mark = `${answer}:${threshold}`;",
+    "to": "const mark = `${answer}:${threshold}:${departure.realtime}`;"
+  },
+  {
+    "name": "the timetable of a bus lost far from it counts",
+    "file": "src/scenes/triggers.js",
+    "from": "Math.abs(run.tracked.time - (run.tracked.scheduled ?? time)) > TRUSTED_DELAY_SECONDS",
+    "to": "false"
+  },
+  {
+    "name": "the timetable of a bus lost on its approach never counts",
+    "file": "src/scenes/triggers.js",
+    "from": "Math.abs(run.tracked.time - (run.tracked.scheduled ?? time)) > TRUSTED_DELAY_SECONDS",
+    "to": "true"
+  },
+  {
+    "name": "only a late bus is far from its schedule",
+    "file": "src/scenes/triggers.js",
+    "from": "Math.abs(run.tracked.time - (run.tracked.scheduled ?? time)) > TRUSTED_DELAY_SECONDS",
+    "to": "run.tracked.time - (run.tracked.scheduled ?? time) > TRUSTED_DELAY_SECONDS"
+  },
+  {
+    "name": "the last tracked time not kept",
+    "file": "src/scenes/triggers.js",
+    "from": "if (departure.realtime) run.tracked = { time, scheduled };",
+    "to": "if (departure.realtime) run.tracked ??= { time, scheduled };"
+  },
+  {
+    "name": "a bus known by its trip only is another one",
+    "file": "src/scenes/triggers.js",
+    "from": "[...runs.values()].find((other) => !listed.has(other) && other.trips.has(tripId))",
+    "to": "undefined"
+  },
+  {
+    "name": "a bus on the board taken for another run of its trip",
+    "file": "src/scenes/triggers.js",
+    "from": "!listed.has(other) && ",
+    "to": ""
+  },
+  {
+    "name": "a departure without a trip followed",
+    "file": "src/scenes/triggers.js",
+    "from": "departures.filter(({ run }) => run)",
+    "to": "departures"
+  },
+  {
+    "name": "a refused event tried a third time",
+    "file": "src/scenes/triggers.js",
+    "from": "crossings.push({ departure, threshold: lowest, answer: ANSWERS[answer] });",
+    "to": "crossings.push({\n          departure,\n          threshold: lowest,\n          answer: ANSWERS[answer],\n          refused: () => run.refused.add(`${answer}:${lowest}`),\n        });"
+  },
+  {
+    "name": "a new configuration compares across the hole",
+    "file": "src/scenes/triggers.js",
+    "from": "for (const key of [...previousReadings.keys(), ...followedRuns.keys()]) forgetSceneReading(key);",
+    "to": ""
+  },
+  {
+    "name": "a new configuration announces the same bus again",
+    "file": "src/app.js",
+    "from": "      forgetSceneReadings();\n",
+    "to": ""
+  },
+  {
+    "name": "a scheduled time without its mark",
+    "file": "src/devices/stop.js",
+    "from": "departure.realtime === false ? '~' : ''",
+    "to": "''"
+  },
+  {
+    "name": "an unnamed route shown blank",
+    "file": "src/api/stops.js",
+    "from": "departure.route || '?'",
+    "to": "departure.route || ''"
+  },
+  {
+    "name": "an unnamed route blank in the scene action",
+    "file": "src/scenes/actions.js",
+    "from": "next ? shownRoute(next) : ''",
+    "to": "next ? next.route : ''"
+  },
+  {
+    "name": "an unnamed route blank on the device",
+    "file": "src/devices/stop.js",
+    "from": "departure ? shownRoute(departure) : ''",
+    "to": "departure ? departure.route : ''"
+  },
+  {
+    "name": "what the list misses not said",
+    "file": "src/widgets/index.js",
+    "from": "  if (missing) {\n    components.push",
+    "to": "  if (false) {\n    components.push"
+  },
+  {
+    "file": "src/api/transitous.js",
+    "name": "a read held back by the pause waits 5 minutes",
+    "from": "  if (error.paused) return 0;\n",
+    "to": ""
+  },
+  {
+    "file": "src/api/transitous.js",
+    "name": "a pause not told from a failure",
+    "from": "      paused,\n    });",
+    "to": "    });"
+  },
+  {
+    "file": "src/api/transitous.js",
+    "name": "a refused stop never waits longer",
+    "from": "* 2 ** (failures - 1)",
+    "to": "* 1"
+  },
+  {
+    "file": "src/api/transitous.js",
+    "name": "a good answer does not count the failures from zero",
+    "from": "      entry.failures = 0;\n",
+    "to": ""
+  },
+  {
+    "file": "src/api/transitous.js",
+    "name": "a read held back counts as a failure of the stop",
+    "from": "if (!err.paused) entry.failures += 1;",
+    "to": "entry.failures += 1;"
+  },
+  {
+    "file": "src/api/transitous.js",
+    "name": "a line in the logs at each read held back",
+    "from": "logger[err.paused ? 'debug' : 'warn']",
+    "to": "logger.warn"
+  },
+  {
+    "file": "src/api/transitous.js",
+    "name": "the rule of the network not asked for a new route",
+    "from": "      NETWORK.gtfs.routeLabel?.(row) ||\n",
+    "to": ""
+  },
+  {
+    "file": "src/api/transitous.js",
+    "name": "a route with a space kept in the headsign",
+    "from": "join('\\\\s?')",
+    "to": "join('')"
+  },
+  {
+    "file": "src/api/transitous.js",
+    "name": "the spaces of the route looked for as they are",
+    "from": "[...String(route ?? '').replace(/\\s+/g, '')]",
+    "to": "[...String(route ?? '')]"
+  },
+  {
+    "file": "src/api/transitous.js",
+    "name": "a dot of the route is any character",
+    "from": "    letter.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&'),",
+    "to": "    letter,"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "a trip of after midnight dated by the calendar is another bus",
+    "from": "    run.startDate === dayAfter(entry.date)\n",
+    "to": "    false\n"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "any trip may be dated by the calendar",
+    "from": "    afterMidnight(entry.startTime) &&\n",
+    "to": ""
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "a trip written after 24:00 dated by the calendar",
+    "from": "    !afterMidnight(run.startTime) &&\n",
+    "to": ""
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "any other day is the one of the calendar",
+    "from": "    run.startDate === dayAfter(entry.date)\n",
+    "to": "    true\n"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "the trip of the night after taken for tonight's",
+    "from": "return near || run.time === undefined;",
+    "to": "return true;"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "a cancelled trip far ahead not hidden",
+    "from": "return near || run.time === undefined;",
+    "to": "return near;"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "the day of a call compared with now only",
+    "from": "(run.time ?? nowSeconds)",
+    "to": "(nowSeconds)"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "the calls of a loop paired with the nearest ones",
+    "from": "b.pairs.length > a.pairs.length || (b.pairs.length === a.pairs.length && b.gap < a.gap)",
+    "to": "b.pairs.length > 0 && b.gap / b.pairs.length < (a.gap / a.pairs.length || Infinity)"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "a loop paired with its first calls",
+    "from": "(b.pairs.length === a.pairs.length && b.gap < a.gap)",
+    "to": "false"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "the delay does not tell the call of a loop",
+    "from": "call.time - (call.delay ?? 0) - entry.scheduled);\n  let",
+    "to": "call.time - entry.scheduled);\n  let"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "a call sent twice takes the next passage",
+    "from": "    else if (group.every(({ time }) => Math.abs(time - call.time) >= SAME_MINUTE_SECONDS)) {",
+    "to": "    else {"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "the calls in the order of the feed",
+    "from": ".sort((a, b) => a.time - b.time);\n\n/**\n * The call of the timetable each",
+    "to": ";\n\n/**\n * The call of the timetable each"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "the passage of a tracked bus not told",
+    "from": "      planned: entry?.scheduled,\n",
+    "to": ""
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "the passage of a scheduled bus not told",
+    "from": "      planned: scheduled,\n",
+    "to": ""
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "the network not asked for the route of a trip",
+    "from": "NETWORK.realtime?.routeId ?? (",
+    "to": "("
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "a landmark not read said not covering today",
+    "from": "    if (covered === null) missing = TIMETABLE_MISSING;\n    else if (!covered)",
+    "to": "    if (!covered)"
+  },
+  {
+    "file": "src/scenes/triggers.js",
+    "name": "a loop starts its scene once only",
+    "from": "    planned === undefined\n      ? run.last\n      :",
+    "to": "    run.last ??"
+  },
+  {
+    "file": "src/scenes/triggers.js",
+    "name": "a planned time corrected is another passage",
+    "from": "< SAME_PASSAGE_SECONDS",
+    "to": "< 1"
+  },
+  {
+    "file": "src/scenes/triggers.js",
+    "name": "any planned time is the same passage",
+    "from": "Math.abs(passage.planned - planned) < SAME_PASSAGE_SECONDS",
+    "to": "true"
+  },
+  {
+    "file": "src/scenes/triggers.js",
+    "name": "a passage without its time is another one",
+    "from": " ?? run.passages.find((passage) => passage.planned === undefined)",
+    "to": ""
+  },
+  {
+    "file": "src/scenes/triggers.js",
+    "name": "the passage last listed not kept",
+    "from": "    run.last = passage;\n",
+    "to": "    run.last ??= passage;\n"
+  },
+  {
+    "file": "src/scenes/triggers.js",
+    "name": "a late bus trusted for its next passage",
+    "from": "(run.tracked.scheduled ?? time)",
+    "to": "(time)"
+  },
+  {
+    "file": "src/scenes/triggers.js",
+    "name": "the name of the stop in the logs",
+    "from": "fired for ${blueprint.key}",
+    "to": "fired for ${name}"
+  },
+  {
+    "file": "src/scenes/triggers.js",
+    "name": "the name of the stop in the logs of a failure",
+    "from": "for ${blueprint.key} could",
+    "to": "for ${name} could"
+  },
+  {
+    "file": "src/api/gtfsRealtime.js",
+    "name": "a delay a day out kept",
+    "from": "withinADay(reader.readSignedVarint())",
+    "to": "reader.readSignedVarint()"
+  },
+  {
+    "file": "src/api/gtfsRealtime.js",
+    "name": "the start time of a run not given",
+    "from": "          startTime,\n          cancelled",
+    "to": "          cancelled"
+  },
+  {
+    "file": "src/api/gtfsRealtime.js",
+    "name": "the trips of the feed not counted",
+    "from": "if (tripUpdate) tripCount += 1;",
+    "to": ""
+  },
+  {
+    "file": "src/api/realtime.js",
+    "name": "the pace of the network not read",
+    "from": "NETWORK.realtime?.rebuildMs ?? 30_000",
+    "to": "31_000"
+  },
+  {
+    "file": "src/api/transitous.js",
+    "name": "a refused stop goes before those the pause held back",
+    "from": "  if (letsOthersGo(entry, mono)) return false;\n",
+    "to": ""
+  },
+  {
+    "file": "src/api/transitous.js",
+    "name": "a refused stop yields to the ones refused as often",
+    "from": "failures < entry.failures",
+    "to": "failures <= entry.failures"
+  },
+  {
+    "file": "src/api/transitous.js",
+    "name": "a refused stop yields to any other, held back or not",
+    "from": "error?.paused && failures",
+    "to": "failures"
+  },
+  {
+    "file": "src/api/transitous.js",
+    "name": "a stop not asked any more keeps the others waiting",
+    "from": " && mono - attempt < TIMETABLE_REFRESH_MS,\n  );\n}\n\n/** Whether a timetable is to",
+    "to": ",\n  );\n}\n\n/** Whether a timetable is to"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "the soonest update of a trip without its planned time",
+    "from": "if (own.length === 1) {",
+    "to": "if (false) {"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "the two passages of a loop taken for one",
+    "from": "if (own.length === 1) {",
+    "to": "if (own.length >= 1) {"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "the arrival of a loop taken for its passage",
+    "from": "if (itself(call, own[0])) paired",
+    "to": "paired"
+  },
+  {
+    "file": "src/api/gtfsRealtime.js",
+    "name": "a stop listed twice in a row not merged",
+    "from": "before?.stopId === update.stopId &&",
+    "to": "false &&"
+  },
+  {
+    "file": "src/api/gtfsRealtime.js",
+    "name": "a loop taken for a bus that waits",
+    "from": "[0, 1].includes(update.stopSequence - before.stopSequence)",
+    "to": "true"
+  },
+  {
+    "file": "src/api/gtfsRealtime.js",
+    "name": "a skipped entry merged with its twin",
+    "from": "before.scheduleRelationship === update.scheduleRelationship",
+    "to": "true"
+  },
+  {
+    "file": "src/api/gtfsRealtime.js",
+    "name": "an entry without a time merged",
+    "from": " &&\n          leaves?.time\n",
+    "to": "\n"
+  },
+  {
+    "file": "src/api/board.js",
+    "name": "the last update read, not the last to go by, remembered",
+    "from": "Math.max(call.time, latest.get(key) ?? 0)",
+    "to": "call.time"
+  },
+  {
+    "file": "src/api/gtfsRealtime.js",
+    "name": "the stop before taken for the same stay",
+    "from": "before?.stopId === update.stopId &&",
+    "to": "before &&"
+  },
+  {
+    "file": "src/api/gtfsRealtime.js",
+    "name": "the next trip of a detoured vehicle taken for the detoured one",
+    "from": "        tripUpdate?.properties.tripId ||\n        tripUpdate?.trip.affectedTripId ||\n",
+    "to": "        tripUpdate?.trip.affectedTripId ||\n        tripUpdate?.properties.tripId ||\n"
+  },
+  {
+    "file": "src/api/gtfsRealtime.js",
+    "name": "a trip named by its selector only is lost",
+    "from": "        tripUpdate?.trip.affectedTripId ||\n",
+    "to": ""
+  },
+  {
+    "name": "the copy at the schedule shown before the vehicle",
+    "file": "src/api/board.js",
+    "from": "one.vehicle || !told.some((other) => sameCall(one, other))",
+    "to": "true"
+  },
+  {
+    "name": "every update taken for the one of a vehicle",
+    "file": "src/api/board.js",
+    "from": "(one) => one.vehicle && one.tripId &&",
+    "to": "(one) => one.tripId &&"
+  },
+  {
+    "name": "a vehicle nobody names hides the others",
+    "file": "src/api/board.js",
+    "from": "one.vehicle && one.tripId && (",
+    "to": "one.vehicle && ("
+  },
+  {
+    "name": "a vehicle without a time hides the copy",
+    "file": "src/api/board.js",
+    "from": " && (eventOf(one)?.time || isSkipped(one)),",
+    "to": ","
+  },
+  {
+    "name": "the copy shown where the vehicle does not stop",
+    "file": "src/api/board.js",
+    "from": "(eventOf(one)?.time || isSkipped(one))",
+    "to": "eventOf(one)?.time"
+  },
+  {
+    "name": "another call of a loop taken for a copy",
+    "file": "src/api/board.js",
+    "from": "  a.stopSequence === b.stopSequence &&\n",
+    "to": ""
+  },
+  {
+    "name": "the trip of the next day taken for a copy",
+    "file": "src/api/board.js",
+    "from": "  sameTrip(a, b) &&\n  !(Math.abs(eventOf(a)?.time - eventOf(b)?.time) >= SAME_DAY_SECONDS);",
+    "to": "  sameTrip(a, b);"
+  },
+  {
+    "name": "another trip taken for a copy",
+    "file": "src/api/board.js",
+    "from": "  sameTrip(a, b) &&\n  !(",
+    "to": "  !("
+  },
+  {
+    "name": "a vehicle without an id is one",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "named = reader.readString() !== '';",
+    "to": "reader.readString();\n    named = true;"
+  },
+  {
+    "name": "any field of the vehicle is its id",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "if (field !== 1 || wire !== WIRE.LENGTH_DELIMITED) return false;\n    named",
+    "to": "if (wire !== WIRE.LENGTH_DELIMITED) return false;\n    named"
+  },
+  {
+    "name": "the vehicle not told",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "vehicle: tripUpdate.vehicle",
+    "to": "vehicle: false"
+  },
+  {
+    "name": "the last stop of the feed, not of the trip",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "stopSequence === undefined || stopSequence >= lastSequence",
+    "to": "true"
+  },
+  {
+    "name": "a stop without a sequence is never the last",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "stopSequence === undefined || stopSequence >= lastSequence",
+    "to": "stopSequence >= lastSequence"
+  },
+  {
+    "name": "the stops after the last one marked too",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "index >= atLastStop && index < pastLastStop",
+    "to": "index >= atLastStop"
+  },
+  {
+    "name": "the first stop of the feed, not of the trip",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "nextScheduled === undefined || stopSequence < firstSequence",
+    "to": "nextScheduled === undefined"
+  },
+  {
+    "name": "the last stop with a time taken for the first",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "nextScheduled === undefined || stopSequence < firstSequence",
+    "to": "true"
+  },
+  {
+    "name": "the lowest sequence not kept",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "firstSequence = stopSequence ?? firstSequence;",
+    "to": ""
+  },
+  {
+    "name": "the end and the start of a loop are one stay",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "[0, 1].includes(update.stopSequence - before.stopSequence)",
+    "to": "update.stopSequence - before.stopSequence <= 1"
+  },
+  {
+    "name": "the poll schedule does not read the clock",
+    "file": "src/devices/pollSchedule.js",
+    "from": "export function dueForRead(key, intervalMs, now = performance.now())",
+    "to": "export function dueForRead(key, intervalMs, now = 0)"
+  },
+  {
+    "name": "alert text not flattened",
+    "file": "src/network.js",
+    "from": "    .replace(/\\s+/g, ' ')\n    .trim();",
+    "to": "    .trim();"
+  },
+  {
+    "name": "no attribution on the status line",
+    "file": "src/status.js",
+    "from": "  const credit = NETWORK.attribution\n",
+    "to": "  const credit = false\n"
+  },
+  {
+    "name": "r1 I1: cache aged a tenth of the interval, not under the schedule floor",
+    "file": "src/api/realtime.js",
+    "from": "return readFloorMs(Math.max(config.departures_poll_frequency * 1000, FEED_REBUILD_MS)) - 1_000;",
+    "to": "return Math.max(config.departures_poll_frequency * 1000 * 0.9, FEED_REBUILD_MS);"
+  },
+  {
+    "name": "r1 M5: a new set of stops reads the feed again",
+    "file": "src/api/realtime.js",
+    "from": "if (!fresh && feedCache?.apiKey === apiKey && mono",
+    "to": "if (!fresh && feedCache?.apiKey === apiKey && feedCache.decoded.has(stopIds.join(',')) && mono"
+  },
+  {
+    "name": "a bus listed without a time hidden",
+    "file": "src/api/board.js",
+    "from": "      return !calls.some((call) => sameTrip(call, run));",
+    "to": "      return true;"
+  },
+  {
+    "name": "a scheduled bus starts the scenes that wait for a tracked one",
+    "file": "src/scenes/triggers.js",
+    "from": "timetableOnly ? ['LEGACY', 'ALL'] : ['ALL']",
+    "to": "timetableOnly ? ['LEGACY', 'ALL'] : ['LIVE', 'ALL']"
+  },
+  {
+    "name": "the old scenes of a timetable-only platform never start",
+    "file": "src/scenes/triggers.js",
+    "from": "timetableOnly ? ['LEGACY', 'ALL'] : ['ALL']",
+    "to": "['ALL']"
+  },
+  {
+    "name": "the old scenes start for a scheduled bus",
+    "file": "src/scenes/triggers.js",
+    "from": "timetableOnly ? ['LEGACY', 'ALL'] : ['ALL']",
+    "to": "['LEGACY', 'ALL']"
+  },
+  {
+    "name": "the pause does not grow",
+    "file": "src/api/http.js",
+    "from": "const growing = PAUSE_MIN_MS * 2 ** Math.min(",
+    "to": "const growing = PAUSE_MIN_MS * 1 ** Math.min("
+  },
+  {
+    "name": "alert text not folded",
+    "file": "src/network.js",
+    "from": ".replace(/\\s+/g, ' ')\n    .trim();",
+    "to": ".trim();"
+  },
+  {
+    "name": "a timetable-only stop read from the real time",
+    "file": "src/devices/stop.js",
+    "from": "stopByCode(stop.id)?.scheduleOnly ? 'schedule' : source",
+    "to": "source"
+  },
+  {
+    "name": "r1 I2: deleted trips counted",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "if (tripUpdate) tripCount += 1;",
+    "to": "tripCount += 1;"
+  },
+  {
+    "name": "an empty feed believed at once",
+    "file": "src/api/realtime.js",
+    "from": "    throw new GtfsRealtimeDecodeError('feed without any trip');",
+    "to": "    void 0;"
+  },
+  {
+    "name": "an empty feed never believed",
+    "file": "src/api/realtime.js",
+    "from": "    mono - feedCache.mono < STALE_FEED_MAX_MS &&\n    decodedFor",
+    "to": "    decodedFor"
+  },
+  {
+    "name": "an empty feed after an empty one refused",
+    "file": "src/api/realtime.js",
+    "from": "    decodedFor(feedCache, stopIds).tripCount > 0\n",
+    "to": "    true\n"
+  },
+  {
+    "name": "the label of a route out of the GTFS lost",
+    "file": "scripts/update-stops.mjs",
+    "from": "  for (const [id, label] of Object.entries(known)) if (!routes.has(id)) routes.set(id, label);\n",
+    "to": ""
+  },
+  {
+    "name": "the label of a route never renewed",
+    "file": "scripts/update-stops.mjs",
+    "from": "if (!routes.has(id)) routes.set(id, label)",
+    "to": "routes.set(id, label)"
+  },
+  {
+    "name": "no timetable behind the feed",
+    "file": "src/network.js",
+    "from": "    timetableBackup: true,\n",
+    "to": ""
+  },
+  {
+    "name": "one failed read turns to the timetable",
+    "file": "src/api/realtime.js",
+    "from": "(NETWORK.realtime.timetableBackup && !fresh)",
+    "to": "false"
+  },
+  {
+    "name": "a connection test answered by the last read",
+    "file": "src/api/realtime.js",
+    "from": "timetableBackup && !fresh",
+    "to": "timetableBackup"
+  },
+  {
+    "name": "a feed down stays an error",
+    "file": "src/api/board.js",
+    "from": "if (!NETWORK.realtime.timetableBackup) throw err;",
+    "to": "throw err;"
+  },
+  {
+    "name": "the timetable shown without the consent of the network",
+    "file": "src/api/board.js",
+    "from": "if (!NETWORK.realtime.timetableBackup) throw err;",
+    "to": ""
+  },
+  {
+    "name": "a feed down without a cause",
+    "file": "src/api/board.js",
+    "from": "err.userMessage ?? NOT_ANSWERING_MESSAGE",
+    "to": "err.userMessage"
+  },
+  {
+    "name": "the cause of the feed down lost",
+    "file": "src/api/board.js",
+    "from": "err.userMessage ?? NOT_ANSWERING_MESSAGE",
+    "to": "NOT_ANSWERING_MESSAGE"
+  },
+  {
+    "name": "both sources missing, only one said",
+    "file": "src/api/board.js",
+    "from": "const userMessage = down\n",
+    "to": "const userMessage = false\n"
+  },
+  {
+    "name": "the real time missing not said",
+    "file": "src/api/board.js",
+    "from": "if (!down) return board;",
+    "to": "return board;"
+  },
+  {
+    "name": "the status line not told of the real time",
+    "file": "src/devices/index.js",
+    "from": "  recordRealtimeDown(blueprint.key, reading?.realtimeDown);\n",
+    "to": ""
+  },
+  {
+    "name": "the real time never back",
+    "file": "src/devices/outage.js",
+    "from": "  else withoutRealtime.delete(key);\n",
+    "to": ""
+  },
+  {
+    "name": "a stop in outage said on its timetable",
+    "file": "src/devices/outage.js",
+    "from": " && !failing.get(key)?.inOutage",
+    "to": ""
+  },
+  {
+    "name": "the real time still down after a new configuration",
+    "file": "src/devices/outage.js",
+    "from": "  withoutRealtime.clear();\n",
+    "to": ""
+  },
+  {
+    "name": "the summary does not say the real time is down",
+    "file": "src/devices/stop.js",
+    "from": "[realtimeDown && labels.realtimeDown,",
+    "to": "[null,"
+  },
+  {
+    "name": "\"no departure\" on the timetable alone",
+    "file": "src/devices/stop.js",
+    "from": "return realtimeDown ? `",
+    "to": "return false ? `"
+  },
+  {
+    "name": "the action does not say the real time is down",
+    "file": "src/scenes/actions.js",
+    "from": "        board.realtimeDown,\n",
+    "to": ""
+  },
+  {
+    "name": "an HTTP status in the answer of an action",
+    "file": "src/scenes/actions.js",
+    "from": "return rethrowReadable(err, config.language);",
+    "to": "throw err;"
+  },
+  {
+    "name": "an action that speaks English to all",
+    "file": "src/scenes/actions.js",
+    "from": "err.userMessage[language]",
+    "to": "err.userMessage.en"
+  },
+  {
+    "name": "an empty card without the real time says \"no departure\"",
+    "file": "src/widgets/index.js",
+    "from": "text: realtimeDown\n",
+    "to": "text: false\n"
+  },
+  {
+    "name": "the card does not say the real time is down",
+    "file": "src/widgets/index.js",
+    "from": "realtimeDown?.note ?? incomplete",
+    "to": "incomplete"
+  },
+  {
+    "name": "the status line silent on the real time",
+    "file": "src/status.js",
+    "from": "  if (realtimeDown) {\n",
+    "to": "  if (false) {\n"
+  },
+  {
+    "name": "the status line silent on the stops when the lines are down",
+    "file": "src/status.js",
+    "from": "const stops = onTimetable ?",
+    "to": "const stops = false ?"
+  },
+  {
+    "name": "three failures are an outage at once",
+    "file": "src/devices/outage.js",
+    "from": "entry.failures >= OUTAGE_AFTER_FAILURES && lasted",
+    "to": "entry.failures >= OUTAGE_AFTER_FAILURES || lasted"
+  },
+  {
+    "name": "three minutes are an outage without three failures",
+    "file": "src/devices/outage.js",
+    "from": "entry.failures >= OUTAGE_AFTER_FAILURES && lasted",
+    "to": "lasted"
+  },
+  {
+    "name": "an outage after a minute",
+    "file": "src/devices/outage.js",
+    "from": "OUTAGE_AFTER_MS = 170_000",
+    "to": "OUTAGE_AFTER_MS = 60_000"
+  },
+  {
+    "name": "an outage is always long",
+    "file": "src/devices/outage.js",
+    "from": "long: entry.inOutage && lasted >= LONG_FAILURE_MS",
+    "to": "long: entry.inOutage"
+  },
+  {
+    "name": "a long failure without an outage",
+    "file": "src/devices/outage.js",
+    "from": "long: entry.inOutage && lasted",
+    "to": "long: lasted"
+  },
+  {
+    "name": "an outage entered at each failure",
+    "file": "src/devices/outage.js",
+    "from": "!entry.inOutage && entry.failures",
+    "to": "entry.failures"
+  },
+  {
+    "name": "one stop down, all said down",
+    "file": "src/devices/outage.js",
+    "from": "const down = keys.filter((key) => failing.get(key)?.inOutage);",
+    "to": "const down = failing.size > 0 ? keys : [];"
+  },
+  {
+    "name": "the unknown states published once only",
+    "file": "src/devices/index.js",
+    "from": "  if (!inOutage) return;",
+    "to": "  if (!entered) return;"
+  },
+  {
+    "name": "an outage forgets the lines",
+    "file": "src/devices/index.js",
+    "from": "if (long && blueprint.type === STOP_TYPE)",
+    "to": "if (long)"
+  },
+  {
+    "name": "a short outage forgets the approaches",
+    "file": "src/devices/index.js",
+    "from": "if (long && blueprint.type === STOP_TYPE)",
+    "to": "if (blueprint.type === STOP_TYPE)"
+  },
+  {
+    "name": "a long outage announces late",
+    "file": "src/devices/index.js",
+    "from": "if (long && blueprint.type === STOP_TYPE) forgetSceneReading(blueprint.key);",
+    "to": ""
+  },
+  {
+    "name": "Gladys refusing the states is an outage",
+    "file": "src/devices/index.js",
+    "from": "if (err instanceof PublishError) recordReadSuccess(blueprint.key);\n    else await",
+    "to": "await"
+  },
+  {
+    "name": "Gladys refusing the states keeps the outage of the network",
+    "file": "src/devices/index.js",
+    "from": "if (err instanceof PublishError) recordReadSuccess(blueprint.key);\n    else await",
+    "to": "if (!(err instanceof PublishError)) await"
+  },
+  {
+    "name": "a stale alerts feed forgets the lines",
+    "file": "src/scenes/triggers.js",
+    "from": "blueprint.type === LINES_TYPE ? lastKnownLines(previous, reading) : reading",
+    "to": "reading"
+  },
+  {
+    "name": "a line unknown at first loses its line",
+    "file": "src/scenes/triggers.js",
+    "from": "(before.get(line.id) ?? line)",
+    "to": "before.get(line.id)"
+  },
+  {
+    "name": "the lines say the cause of the last failure",
+    "file": "src/devices/index.js",
+    "from": "blueprint.outageStates(gladys, config, cause)",
+    "to": "blueprint.outageStates(gladys, config, err)"
+  },
+  {
+    "name": "a stop behind the vehicle shows as scheduled",
+    "file": "src/api/board.js",
+    "from": "if (!(scheduled <= first || between)) return false;",
+    "to": "if (!between) return false;"
+  },
+  {
+    "name": "a stop after the last one listed is dropped",
+    "file": "src/api/board.js",
+    "from": "if (!(scheduled <= first || between)) return false;",
+    "to": "if (first === undefined) return false;"
+  },
+  {
+    "name": "a hole is believed on every network",
+    "file": "src/api/board.js",
+    "from": "NETWORK.realtime?.holesNotServed && scheduled",
+    "to": "scheduled"
+  },
+  {
+    "name": "a hole is never believed",
+    "file": "src/api/board.js",
+    "from": "NETWORK.realtime?.holesNotServed && scheduled",
+    "to": "false && scheduled"
+  },
+  {
+    "name": "a stop in the minute of the last one listed is a hole",
+    "file": "src/api/board.js",
+    "from": "scheduled < last - SAME_MINUTE_SECONDS",
+    "to": "scheduled <= last"
+  },
+  {
+    "name": "the last stop listed is hidden without a timetable",
+    "file": "src/api/board.js",
+    "from": "call.lastListed && call.time < timetable.until",
+    "to": "call.lastListed"
+  },
+  {
+    "name": "the terminus of a trip is a departure",
+    "file": "src/api/board.js",
+    "from": "call.lastListed && call.time < timetable.until",
+    "to": "false"
+  },
+  {
+    "name": "a late bus at its last stop listed is a loop",
+    "file": "src/api/board.js",
+    "from": "Math.abs(planned(call) - entry.scheduled) >= LOOP_SECONDS",
+    "to": "Math.abs(call.time - entry.scheduled) >= LOOP_SECONDS"
+  },
+  {
+    "name": "a stop unknown to Transitous is an outage",
+    "file": "src/api/board.js",
+    "from": "(timetable.error?.status === 404 && !down)",
+    "to": "false"
+  },
+  {
+    "name": "an outage of the feed hides behind an unknown stop",
+    "file": "src/api/board.js",
+    "from": "timetable.error?.status === 404 && !down",
+    "to": "timetable.error?.status === 404"
+  },
+  {
+    "name": "a wrong stop number is an outage of the timetable",
+    "file": "src/api/board.js",
+    "from": "!stopByCode(stop.id) || (timetable",
+    "to": "(timetable"
+  },
+  {
+    "name": "a removed stop asks for a timetable",
+    "file": "src/api/board.js",
+    "from": "source === 'realtime' && stopByCode(stop.id)?.retired",
+    "to": "false"
+  },
+  {
+    "name": "a removed stop reads as no departure",
+    "file": "src/api/board.js",
+    "from": "if (all.departures.length === 0) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "name": "back in service is forgotten",
+    "file": "src/api/board.js",
+    "from": "    servedAgain.add(stop.id);\n",
+    "to": ""
+  },
+  {
+    "name": "the route filter hides the service",
+    "file": "src/api/board.js",
+    "from": "{ ...stop, routes: [] }, nowSeconds)",
+    "to": "stop, nowSeconds)"
+  },
+  {
+    "name": "the last stop without a time hides the one before",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "lastScheduled = scheduled ?? lastScheduled",
+    "to": "lastScheduled = scheduled"
+  },
+  {
+    "name": "the regional coaches are on the board",
+    "file": "src/api/transitous.js",
+    "from": ".filter((entry) => NETWORK.ownDeparture?.(entry) ?? true)",
+    "to": ""
+  },
+  {
+    "name": "a 404 of one id fails the whole stop",
+    "file": "src/api/transitous.js",
+    "from": "failed.find(({ status }) => status !== 404)",
+    "to": "failed[0]"
+  },
+  {
+    "name": "a stop refused by every id reads as empty",
+    "file": "src/api/transitous.js",
+    "from": "(lists.length === 0 && failed[0])",
+    "to": "undefined"
+  },
+  {
+    "name": "the stops around are read too",
+    "file": "src/api/transitous.js",
+    "from": "STOP_RADIUS_METERS = 1;",
+    "to": "STOP_RADIUS_METERS = 50;"
+  },
+  {
+    "name": "the kept message counts the minutes",
+    "file": "src/api/realtime.js",
+    "from": "          en: `${NETWORK.operator} did not answer well lately: the integration tries again by itself.`",
+    "to": "          en: `next try in ${minutes} min`"
+  },
+  {
+    "name": "a scene is served the read kept",
+    "file": "src/api/realtime.js",
+    "from": "(NETWORK.realtime.timetableBackup && !fresh)",
+    "to": "NETWORK.realtime.timetableBackup"
+  },
+  {
+    "name": "the line messages count the minutes",
+    "file": "src/api/lines.js",
+    "from": "lines: unknownLines(lastingMessage[language] ?? lastingMessage.en)",
+    "to": "lines: unknownLines(userMessage[language] ?? userMessage.en)"
+  },
+  {
+    "name": "the lines keep a message with minutes",
+    "file": "src/api/lines.js",
+    "from": "      lastingMessage,\n",
+    "to": ""
+  },
+  {
+    "name": "the outage keeps the message with minutes",
+    "file": "src/devices/outage.js",
+    "from": "entry.lastingMessage = err.lastingMessage ?? err.userMessage;",
+    "to": "entry.lastingMessage = err.userMessage;"
+  },
+  {
+    "name": "a wrong stop number is a failed read",
+    "file": "src/devices/stop.js",
+    "from": "if (!(err instanceof DeparturesUnavailableError)) throw err;",
+    "to": "throw err;"
+  },
+  {
+    "name": "an outage is told as a stop unavailable",
+    "file": "src/devices/stop.js",
+    "from": "if (!(err instanceof DeparturesUnavailableError)) throw err;",
+    "to": ""
+  },
+  {
+    "name": "the action fails on an unavailable stop",
+    "file": "src/scenes/actions.js",
+    "from": "if (!(err.cause instanceof DeparturesUnavailableError)) throw err;",
+    "to": "throw err;"
+  },
+  {
+    "name": "the action hides an outage",
+    "file": "src/scenes/actions.js",
+    "from": "if (!(err.cause instanceof DeparturesUnavailableError)) throw err;",
+    "to": "if (!err.cause) throw err;"
+  },
+  {
+    "name": "an entry without an agency is dropped",
+    "file": "src/network.js",
+    "from": "!agencyName || OWN_AGENCY",
+    "to": "OWN_AGENCY"
+  },
+  {
+    "name": "every coach of Transitous is ours",
+    "file": "src/network.js",
+    "from": "OWN_AGENCY.test(agencyName)",
+    "to": "true"
   }
 ]

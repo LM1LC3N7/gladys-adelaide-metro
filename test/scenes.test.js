@@ -16,17 +16,16 @@ import { clearReadings } from '../src/devices/readings.js';
 import {
   bikeStationEvents,
   clearSceneMemory,
-  departureCrossings,
   forgetSceneReading,
-  forgetSceneReadings,
   lineEvents,
   publishSceneEvents,
   SCENE_TRIGGERS,
 } from '../src/scenes/triggers.js';
-import { scheduledDepartures } from '../src/api/transitous.js';
 import { DEVICE_TYPE as BIKE_TYPE } from '../src/devices/bikeStation.js';
 import { SCENE_ACTIONS } from '../src/scenes/actions.js';
 import { clearRealtimeCache } from '../src/api/realtime.js';
+import { clearBoardMemory, ROUTES_MISSING, TIMETABLE_MISSING } from '../src/api/board.js';
+import { clearTransitousCache } from '../src/api/transitous.js';
 import { LINE_STATUS } from '../src/api/lines.js';
 import { NETWORK } from '../src/network.js';
 
@@ -41,61 +40,10 @@ beforeEach(() => {
   clearReadings();
   clearSceneMemory();
   clearRealtimeCache();
+  clearTransitousCache();
+  clearBoardMemory();
 });
 afterEach(() => restoreFetch());
-
-const NOW = Date.UTC(2027, 0, 5, 11) / 1000;
-const bus = (passage, minutes) => ({ passage, route: 'R', minutes, time: NOW + minutes * 60 });
-
-/** The thresholds that fire, read after read. */
-const crossed = (...boards) => {
-  const passages = [];
-  return boards.map((board) =>
-    departureCrossings(passages, board, NOW).map(({ threshold }) => threshold),
-  );
-};
-
-test('a bus is followed by its passage: every threshold it crosses fires once', () => {
-  assert.deepEqual(crossed([bus('A', 11)], [bus('A', 4)]), [[], [5, 10]]);
-  assert.deepEqual(crossed([bus('A', 6)], [bus('A', 5)]), [[], [5]]);
-  // The next bus taking the place of the one that left is not a crossing.
-  assert.deepEqual(crossed([bus('A', 1)], [bus('B', 9)]), [[], []]);
-  // A bus appearing on the board did not approach; put off, then it does.
-  assert.deepEqual(crossed([], [bus('A', 2)], [bus('A', 4)], [bus('A', 3)]), [[], [], [], [3]]);
-  // Without a trip it cannot be followed.
-  assert.deepEqual(crossed([bus(undefined, 11)], [bus(undefined, 4)]), [[], []]);
-});
-
-test('an estimate going back and forth, or missing once, is one bus', () => {
-  assert.deepEqual(crossed([bus('A', 6)], [bus('A', 5)], [bus('A', 6)], [bus('A', 5)]), [
-    [],
-    [5],
-    [],
-    [],
-  ]);
-  assert.deepEqual(crossed([bus('A', 6)], [], [bus('A', 4)]), [[], [], [5]]);
-});
-
-test('the same trip on another day is another bus', () => {
-  const at = (minutes, now) => ({ ...bus('A', minutes), time: now + minutes * 60 });
-  const passages = [];
-  const read = (now, ...minutes) =>
-    departureCrossings(
-      passages,
-      minutes.map((wait) => at(wait, now)),
-      now,
-    ).map(({ threshold }) => threshold);
-  // Today's and tomorrow's, listed together.
-  assert.deepEqual(read(NOW, 6, 1446), []);
-  assert.deepEqual(read(NOW + 60, 5, 1445), [5]);
-  assert.deepEqual(read(NOW + 120, 4, 1444), []);
-  assert.equal(passages.length, 2);
-  // A day later, tomorrow's is the one that approached.
-  assert.deepEqual(read(NOW + 86_400, 6), [10, 15]);
-  assert.deepEqual(read(NOW + 86_460, 5), [5]);
-  // The one of the day before is forgotten.
-  assert.equal(passages.length, 1);
-});
 
 test('line events: one per line whose status changed, unknown is a hole', () => {
   const lines = (statuses) =>
@@ -116,6 +64,23 @@ test('line events: one per line whose status changed, unknown is a hole', () => 
       ['2', 'restored'],
       ['4', 'notice'],
     ],
+  );
+});
+
+test('a line unknown at the first read starts its scenes from its first known status', async () => {
+  const gladys = createFakeGladys();
+  const blueprint = { key: 'lines', type: 'transit-lines', deviceExternalId: () => 'lines' };
+  const read = (status) =>
+    publishSceneEvents(gladys, blueprint, 'Lines', {
+      lines: [{ id: '1', status, message: '', name: { en: '1', fr: '1' } }],
+    });
+  const { NORMAL, DISRUPTED, UNKNOWN } = LINE_STATUS;
+  for (const status of [UNKNOWN, UNKNOWN, NORMAL]) await read(status);
+  assert.deepEqual(gladys.sceneEvents, []);
+  await read(DISRUPTED);
+  assert.deepEqual(
+    gladys.sceneEvents.map(({ data }) => [data.line, data.event]),
+    [['1', 'disrupted']],
   );
 });
 
@@ -140,162 +105,14 @@ test('bike station events', () => {
   assert.deepEqual(bikeStationEvents({}, { bikes: 0 }), []);
 });
 
-test('the departure trigger carries the stop device and the threshold as a string', async () => {
-  const gladys = createFakeGladys();
-  const now = Math.floor(Date.now() / 1000);
-  const feedAt = (seconds) =>
-    encodeFeed({
-      entities: [
-        {
-          tripUpdate: {
-            trip: { tripId: 'T1', routeId: '281' },
-            stopTimeUpdates: [{ stopId: '3407', departure: { time: now + seconds } }],
-          },
-        },
-      ],
-    });
-  stubFetch({ [TRIP_UPDATES_PATH]: feedAt(7 * 60 + 30) });
-  await pollDevice(gladys, { external_id: 'transit-stop:13294' }, config);
-  restoreFetch();
-  stubFetch({ [TRIP_UPDATES_PATH]: feedAt(4 * 60 + 30) });
-  clearPollSchedule();
-  clearRealtimeCache();
-  await pollDevice(gladys, { external_id: 'transit-stop:13294' }, config);
-
-  assert.deepEqual(gladys.sceneEvents, [
-    {
-      key: SCENE_TRIGGERS.DEPARTURE_APPROACHING,
-      data: {
-        stop: 'transit-stop:13294',
-        stop_name: 'Adelaide – Stop D North Tce - North side',
-        route: '281',
-        threshold: '5',
-        minutes: 4,
-      },
-    },
-  ]);
-});
-
-test('the timetable: the same trip on several days, or twice in one run', async () => {
-  const start = NOW * 1000;
-  const once = [15, 10, 5, 3, 2, 1];
-  /** `late`: the seconds the bus loses a minute; `edit` changes an entry. */
-  const thresholds = async (days, waits, minutes, { late = 0, edit = () => {} } = {}) => {
-    const payload = stopTimesPayload(
-      start,
-      waits.map((wait) => ({ minutes: wait })),
-    );
-    // One trip_id, as Transitous writes it.
-    payload.stopTimes.forEach((entry, index) => {
-      entry.tripId = `${days[index]}_06:02_${NETWORK.transitousPrefix}13389030`;
-      edit(entry);
-    });
-    const passages = [];
-    const fired = [];
-    for (let minute = 0; minute <= minutes; minute += 1) {
-      const now = start + minute * 60_000;
-      for (const [index, { place }] of payload.stopTimes.entries()) {
-        const due = start + waits[index] * 60_000 + minute * late * 1000;
-        place.departure = new Date(due).toISOString();
-      }
-      restoreFetch();
-      // A stop known under several ids: the first one answers.
-      let asked = 0;
-      stubFetch({
-        '/v5/stoptimes': () => ((asked += 1) === 1 ? payload : { stopTimes: [] }),
-      });
-      const departures = await scheduledDepartures({ id: '13294', routes: [] }, { now });
-      fired.push(...departureCrossings(passages, departures, now / 1000));
-    }
-    restoreFetch();
-    return fired.map(({ threshold }) => threshold);
-  };
-  assert.deepEqual(await thresholds(['20270105', '20270106'], [17.5, 1457.5], 20), once);
-  assert.deepEqual(await thresholds(['20270105', '20270105'], [17.5, 47.5], 20), once);
-  const loop = [['20270105', '20270105'], [17.5, 47.5], 50];
-  assert.deepEqual(await thresholds(...loop), [...once, ...once]);
-  // Without the scheduled time, the calls are told apart as well.
-  const edit = ({ place }) => delete place.scheduledDeparture;
-  assert.deepEqual(await thresholds(...loop, { edit }), [...once, ...once]);
-  // A bus getting later and later keeps its passage.
-  assert.deepEqual(await thresholds(['20270105'], [7.5], 12, { late: 20 }), [5, 3, 2, 1]);
-  // Without a trip a bus cannot be followed.
-  const noTrip = (entry) => delete entry.tripId;
-  assert.deepEqual(await thresholds(...loop, { edit: noTrip }), []);
-});
-
-test('real time: one event per threshold for a wavering estimate, and per call of a loop', async (t) => {
-  const gladys = createFakeGladys();
-  /** Reads the stop every minute; `reads`: the [stop_sequence, minutes away] listed. */
-  const poll = async (reads, ...trip) => {
-    const tripId = trip.length > 0 ? trip[0] : 'T1';
-    gladys.sceneEvents.length = 0;
-    clearSceneMemory();
-    for (const [minute, calls] of reads.entries()) {
-      const now = NOW + minute * 60;
-      t.mock.timers.reset();
-      t.mock.timers.enable({ apis: ['Date'], now: now * 1000 });
-      stubFetch({
-        [TRIP_UPDATES_PATH]: encodeFeed({
-          timestamp: now,
-          entities: [
-            {
-              tripUpdate: {
-                trip: { tripId, routeId: '281' },
-                stopTimeUpdates: calls.map(([stopSequence, minutes]) => ({
-                  stopSequence,
-                  stopId: '3407',
-                  departure: { time: now + minutes * 60 },
-                })),
-              },
-            },
-          ],
-        }),
-      });
-      clearPollSchedule();
-      clearRealtimeCache();
-      await pollDevice(gladys, { external_id: 'transit-stop:13294' }, config);
-      restoreFetch();
-    }
-    return gladys.sceneEvents.map(({ data }) => `${data.threshold}:${data.minutes}`);
-  };
-  // The bus stands at a light: 6, 5, 6, 5, 4 minutes.
-  assert.deepEqual(await poll([[[3, 6.5]], [[3, 5.5]], [[3, 6.1]], [[3, 5.2]], [[3, 4.5]]]), [
-    '5:5',
-  ]);
-  // The loop comes back three minutes later: that call is announced as well, once on the
-  // board (which shows a trip once).
-  const loop = [0, 1, 2, 3, 4, 5].map((minute) =>
-    [
-      [3, 3.5 - minute],
-      [20, 6.5 - minute],
-    ].filter(([, minutes]) => minutes > 0),
-  );
-  assert.deepEqual(await poll(loop), ['2:2', '1:1', '1:1']);
-  // Without a trip_id a bus cannot be followed.
-  assert.deepEqual(await poll([[[3, 6.5]], [[3, 4.5]]], undefined), []);
-});
-
-test('a bus is not announced again after an outage or a configuration change', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: NOW * 1000 });
-  const gladys = createFakeGladys();
-  const blueprint = { key: 'stop', type: 'transit-stop', deviceExternalId: () => 'stop' };
-  const read = (minutes) => publishSceneEvents(gladys, blueprint, 'Stop', [bus('A', minutes)]);
-  const thresholds = () => gladys.sceneEvents.map(({ data }) => data.threshold);
-  await read(6);
-  await read(4);
-  assert.deepEqual(thresholds(), ['5']);
-  for (const forget of [() => forgetSceneReading('stop'), forgetSceneReadings]) {
-    forget();
-    // Nothing to compare the first reading with.
-    await read(2);
-    await read(6);
-    await read(4);
-    assert.deepEqual(thresholds(), ['5']);
-  }
-  // The thresholds not fired yet still do.
-  await read(2);
-  assert.deepEqual(thresholds(), ['5', '2', '3']);
+/** One tracked bus, `seconds` away at the stop. */
+const tracked = (tripId, seconds, routeId = '281') => ({
+  tripUpdate: {
+    trip: { tripId, routeId },
+    stopTimeUpdates: [
+      { stopId: '3407', departure: { time: Math.floor(Date.now() / 1000) + seconds } },
+    ],
+  },
 });
 
 test('a bike station fires from its second read on', async () => {
@@ -316,38 +133,135 @@ test('a bike station fires from its second read on', async () => {
   assert.equal(gladys.sceneEvents.length, 2);
 });
 
-test('scene action get_next_departures reads now and filters by route', async () => {
-  const now = Math.floor(Date.now() / 1000);
-  stubFetch({
-    [TRIP_UPDATES_PATH]: encodeFeed({
-      entities: [
-        {
-          tripUpdate: {
-            trip: { tripId: 'A', routeId: '286' },
-            stopTimeUpdates: [{ stopId: '3407', departure: { time: now + 90 } }],
-          },
-        },
-        {
-          tripUpdate: {
-            trip: { tripId: 'B', routeId: '281' },
-            stopTimeUpdates: [{ stopId: '3407', departure: { time: now + 400 } }],
-          },
-        },
-      ],
-    }),
+/** What the operator and Transitous answer. */
+const serve = (entities, timetable) => {
+  clearRealtimeCache();
+  clearTransitousCache();
+  restoreFetch();
+  return stubFetch({
+    [TRIP_UPDATES_PATH]: encodeFeed({ timestamp: Math.floor(Date.now() / 1000), entities }),
+    '/v5/stoptimes': Array.isArray(timetable) ? stopTimesPayload(Date.now(), timetable) : timetable,
   });
-  const outputs = await SCENE_ACTIONS.get_next_departures(createFakeGladys(), {
-    // "017" reads as the 17.
-    fields: { stop: 'transit-stop:13294', route: '0281' },
+};
+const down = { status: 503, body: '' };
+
+test('a polled bus starts the scenes of both triggers, with the stop and a text threshold', async () => {
+  const gladys = createFakeGladys();
+  const poll = () => {
+    clearPollSchedule();
+    return pollDevice(gladys, { external_id: 'transit-stop:13294' }, config);
+  };
+  serve([tracked('T1', 7 * 60 + 30)], [{ minutes: 7, tripId: 'T1' }]);
+  await poll();
+  serve([tracked('T1', 4 * 60 + 30)], [{ minutes: 7, tripId: 'T1' }]);
+  await poll();
+  const data = {
+    stop: 'transit-stop:13294',
+    stop_name: 'Adelaide – Stop D North Tce - North side',
+    route: '281',
+    threshold: '5',
+    minutes: 4,
+    realtime: true,
+    timing: 'suivi en direct',
+  };
+  assert.deepEqual(gladys.sceneEvents, [
+    { key: SCENE_TRIGGERS.DEPARTURE_APPROACHING, data },
+    { key: SCENE_TRIGGERS.DEPARTURE_APPROACHING_TRACKING, data: { ...data, tracking: 'live' } },
+    { key: SCENE_TRIGGERS.DEPARTURE_APPROACHING_TRACKING, data: { ...data, tracking: 'all' } },
+  ]);
+});
+
+const nextDepartures = (route) =>
+  SCENE_ACTIONS.get_next_departures(createFakeGladys(), {
+    fields: { stop: 'transit-stop:13294', route },
     config,
   });
+
+test('scene action get_next_departures reads now and filters by route', async () => {
+  serve(
+    [tracked('A', 90, '7'), tracked('B', 400)],
+    [
+      { minutes: 1, tripId: 'A', routeId: '7', shortName: '7' },
+      { minutes: 5, tripId: 'B' },
+      { minutes: 30.5, tripId: 'C' },
+    ],
+  );
+  const outputs = await nextDepartures(' 0281 ');
   assert.deepEqual(outputs, {
     route: '281',
     minutes: 6,
-    following_minutes: null,
-    summary: '281 6 min',
-    count: 1,
+    realtime: true,
+    timing: 'suivi en direct',
+    following_minutes: 30,
+    following_realtime: false,
+    summary: '281 6 min · 281 ~30 min',
+    count: 2,
   });
+  // The order of the manifest, which Gladys shows the variables in.
+  assert.deepEqual(Object.keys(outputs), [
+    'route',
+    'minutes',
+    'realtime',
+    'timing',
+    'following_minutes',
+    'following_realtime',
+    'summary',
+    'count',
+  ]);
+  // Scheduled only.
+  serve([], [{ minutes: 30.5, tripId: 'C' }]);
+  const planned = await nextDepartures('');
+  assert.deepEqual(
+    [planned.minutes, planned.realtime, planned.timing, planned.following_realtime],
+    [30, false, 'prévu, non suivi', null],
+  );
+});
+
+test('get_next_departures: "none" is an answer, "unknown" a failure', async () => {
+  serve([], [{ minutes: 10.5 }]);
+  assert.deepEqual(await nextDepartures('288'), {
+    route: '',
+    minutes: null,
+    realtime: null,
+    timing: '',
+    following_minutes: null,
+    following_realtime: null,
+    summary: 'Aucun passage à venir',
+    count: 0,
+  });
+  // The timetable down: a bus of another route does not answer for this one.
+  serve([tracked('A', 90)], down);
+  await assert.rejects(nextDepartures('288'), { message: TIMETABLE_MISSING.partial.fr });
+  assert.equal((await nextDepartures('281')).summary, '281 1 min (liste incomplète)');
+  // A departure without a route may be the one asked for.
+  serve([], [{ minutes: 9.9, routeId: '99999', shortName: '' }]);
+  await assert.rejects(nextDepartures('288'), { message: ROUTES_MISSING.partial.fr });
+  const any = await nextDepartures('');
+  assert.deepEqual([any.count, any.route, any.summary], [1, '?', '? ~9 min']);
+});
+
+test('the logs tell the device of an event by its number, not by its name', async (t) => {
+  const logged = [];
+  for (const level of ['log', 'warn', 'error']) {
+    t.mock.method(console, level, (...parts) => logged.push(parts.join(' ')));
+  }
+  const gladys = createFakeGladys();
+  gladys.devices = [{ external_id: 'transit-stop:13294', name: 'Bus of Camille' }];
+  const poll = async (seconds) => {
+    serve([tracked('T1', seconds)], [{ minutes: 7, tripId: 'T1' }]);
+    clearPollSchedule();
+    await pollDevice(gladys, { external_id: 'transit-stop:13294' }, config);
+  };
+  await poll(450);
+  await poll(270);
+  gladys.publishSceneEvent = async () => {
+    throw new Error('no');
+  };
+  await poll(150);
+  const text = logged.join('\n');
+  assert.match(text, /departure_approaching fired for transit-stop:13294/);
+  assert.match(text, /departure_approaching for transit-stop:13294 could not/);
+  assert.doesNotMatch(text, /Camille/);
 });
 
 test('the line trigger fires on the second poll, never on the first', async () => {

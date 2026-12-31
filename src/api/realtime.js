@@ -26,23 +26,12 @@ import {
   request,
   SourcePausedError,
 } from './http.js';
-import {
-  GtfsRealtimeDecodeError,
-  decodeTripUpdates,
-  STOP_SCHEDULE_RELATIONSHIP,
-  TRIP_SCHEDULE_RELATIONSHIP,
-} from './gtfsRealtime.js';
-import { stopPlatformId } from '../config.js';
+import { GtfsRealtimeDecodeError, decodeTripUpdates } from './gtfsRealtime.js';
 import { readFloorMs } from '../devices/pollSchedule.js';
 import { NETWORK } from '../network.js';
-import { normalizeRoute, routeLabel, stopByCode } from './stops.js';
-import { DeparturesUnavailableError, knownStop, tidyHeadsign } from './transitous.js';
+import { stopByCode } from './stops.js';
 
 const logger = createLogger({ name: 'realtime' });
-
-// A prediction this far in the past is a vehicle that has left: the feed keeps
-// a stop time update for a short while after the vehicle served the stop.
-const DEPARTED_GRACE_SECONDS = 30;
 
 // A feed whose header is older than this is not real-time any more: the
 // operator's side has stalled. It is still served (it is the best information
@@ -50,9 +39,8 @@ const DEPARTED_GRACE_SECONDS = 30;
 export const STALE_FEED_SECONDS = 10 * 60;
 
 // A TripUpdates header older than this is a feed that stopped: its
-// predictions are not shown as real time any more, the read fails (and the
-// outage of src/devices/outage.js says so) rather than publish a board of
-// hours-old times, or an empty one that reads "no departure".
+// predictions are not shown as real time any more, the read fails, and the
+// timetable says what comes (src/api/board.js).
 export const DEAD_FEED_SECONDS = 30 * 60;
 
 // The floor between two reads of the TripUpdates feed: the operator's own
@@ -69,15 +57,24 @@ const KEY = NETWORK.realtime?.keyLabel ?? { en: 'API key', fr: 'clé d’API' };
 export class RealtimeApiError extends Error {
   /**
    * @param {string} message technical message, for the logs
-   * @param {{ status?: number, userMessage?: { en: string, fr: string } }} [details]
+   * @param {{ status?: number, userMessage?: { en: string, fr: string },
+   *   lastingMessage?: { en: string, fr: string } }} [details] `userMessage` says it now,
+   *   `lastingMessage` without what changes by the minute, for a value that stays on screen
    */
-  constructor(message, { status, userMessage } = {}) {
+  constructor(message, { status, userMessage, lastingMessage = userMessage } = {}) {
     super(message);
     this.name = 'RealtimeApiError';
     this.status = status;
     this.userMessage = userMessage;
+    this.lastingMessage = lastingMessage;
   }
 }
+
+/** What a stop says of a feed that failed without an explanation of its own. */
+export const NOT_ANSWERING_MESSAGE = {
+  en: `The ${NETWORK.operator} real-time feed is not answering right now.`,
+  fr: `Le flux temps réel de ${NETWORK.operator} ne répond pas pour l’instant.`,
+};
 
 export const MISSING_KEY_MESSAGE = {
   en: `No ${KEY.en}: create one on the ${NETWORK.operator} developer portal and paste it in the configuration.`,
@@ -156,6 +153,10 @@ async function get(config, url, feed, accept) {
         userMessage: {
           en: `${NETWORK.operator} did not answer well lately: next try in ${minutes} min.`,
           fr: `${NETWORK.operator} a mal répondu ces derniers temps : prochain essai dans ${minutes} min.`,
+        },
+        lastingMessage: {
+          en: `${NETWORK.operator} did not answer well lately: the integration tries again by itself.`,
+          fr: `${NETWORK.operator} a mal répondu ces derniers temps : l’intégration réessaie toute seule.`,
         },
       });
     }
@@ -261,7 +262,6 @@ let feedCache = null;
 /** @type {{ apiKey: string, promise: Promise<object> } | null} */
 let feedInFlight = null;
 let staleFeedReported = false;
-let missingRouteReported = false;
 
 /**
  * Every stop the integration polls: the typed ones, but also the suggested
@@ -279,12 +279,10 @@ export function setPolledStops(stops) {
 
 /** Forget the cached feed (configuration change, tests). */
 export function clearRealtimeCache() {
-  servedAgain.clear();
   stopFeeds.clear();
   feedCache = null;
   feedInFlight = null;
   staleFeedReported = false;
-  missingRouteReported = false;
   polledStops = [];
 }
 
@@ -302,7 +300,8 @@ function watchedStopIds(stops) {
  * short or empty. The Calgary open data portal publishes such a file for 30 s
  * to a minute or more, now and then (2026-10), while it rewrites it; the times
  * of the feed are absolute, so a reading of a few minutes still gives the
- * right waits.
+ * right waits. With `NETWORK.realtime.timetableBackup`, it stands in for a read that
+ * fails in any way: one timeout must not turn the tracked buses into scheduled ones.
  */
 export const STALE_FEED_MAX_MS = 5 * 60_000;
 
@@ -340,7 +339,18 @@ async function readTripUpdates(config, stopIds, { now, mono }) {
   // blank.
   if (buffer.length === 0) throw new GtfsRealtimeDecodeError('empty feed');
   const entry = { at: now, mono, apiKey: config.api_key, buffer, decoded: new Map() };
-  decodedFor(entry, stopIds);
+  // A feed of the whole network without a single trip, right after one with trips:
+  // tracking down for a while more than a network at rest. The last good read stands in
+  // for 5 minutes, then the empty feed is believed, and the timetable alone says what
+  // comes.
+  if (
+    decodedFor(entry, stopIds).tripCount === 0 &&
+    feedCache?.apiKey === config.api_key &&
+    mono - feedCache.mono < STALE_FEED_MAX_MS &&
+    decodedFor(feedCache, stopIds).tripCount > 0
+  ) {
+    throw new GtfsRealtimeDecodeError('feed without any trip');
+  }
   return entry;
 }
 
@@ -401,7 +411,7 @@ export async function getTripUpdates(
     return decodedFor(await promise, stopIds);
   } catch (err) {
     if (
-      err instanceof GtfsRealtimeDecodeError &&
+      (err instanceof GtfsRealtimeDecodeError || (NETWORK.realtime.timetableBackup && !fresh)) &&
       lastGood &&
       mono - lastGood.mono < STALE_FEED_MAX_MS
     ) {
@@ -411,78 +421,6 @@ export async function getTripUpdates(
     }
     throw err;
   }
-}
-
-/**
- * The upcoming departures of one watched stop, soonest first, route filter
- * applied.
- *
- * A departure is a stop time update of the feed for one of the stop's
- * stop_ids, from a trip that is not cancelled, which the vehicle does not
- * skip, and which carries a time. The route comes from the trip's route_id
- * (the stop table names it); a feed that omits it is completed from the trips
- * Transitous saw at the stop, which also give the direction when the feed
- * does not.
- *
- * @param {{ stopTimes: object[] }} feed
- * @param {{ id: string, routes: string[] }} stop
- * @param {number} nowSeconds POSIX time
- * @returns {{ route: string, headsign: string, tripId: string | undefined,
- *   passage: string | undefined,
- *   directionId: number | undefined, time: number, minutes: number,
- *   delaySeconds: number | undefined, realtime: boolean }[]}
- */
-export function departuresFromFeed(feed, stop, nowSeconds) {
-  const ids = new Set(stopByCode(stop.id)?.ids ?? []);
-  const known = knownStop(stop.id);
-  const trips = known?.trips;
-  // A trip Transitous has not listed (later than the departures it gave)
-  // still has its direction when its route goes one way only at the stop.
-  const onlyHeadsign = (route) => {
-    const headsigns = known?.routes?.find((entry) => entry.route === route)?.headsigns ?? [];
-    return headsigns.length === 1 ? headsigns[0] : '';
-  };
-  const departures = [];
-  for (const stopTime of feed.stopTimes) {
-    if (!ids.has(stopTime.stopId)) continue;
-    if (stopTime.tripScheduleRelationship === TRIP_SCHEDULE_RELATIONSHIP.CANCELED) continue;
-    if (stopTime.scheduleRelationship === STOP_SCHEDULE_RELATIONSHIP.SKIPPED) continue;
-    const event = stopTime.departure?.time ? stopTime.departure : stopTime.arrival;
-    if (!event?.time) continue;
-    if (event.time < nowSeconds - DEPARTED_GRACE_SECONDS) continue;
-    const seen = trips?.get(stopTime.tripId);
-    const route = routeLabel(stopTime.routeId) ?? seen?.route ?? '';
-    if (!route && !missingRouteReported) {
-      missingRouteReported = true;
-      logger.warn('The real-time feed names no route for some trips: they show without a route.');
-    }
-    if (stop.routes.length > 0 && !stop.routes.includes(normalizeRoute(route))) continue;
-    // A trip on a detour may come twice (ETS): as itself, and as the trip
-    // modified, without a route. One departure, the one naming its route.
-    const twin = departures.find(
-      (departure) => stopTime.tripId && departure.tripId === stopTime.tripId,
-    );
-    if (twin) {
-      if (!twin.route && route) twin.route = route;
-      continue;
-    }
-    departures.push({
-      route,
-      // A feed naming the direction (NextBus) is the freshest word on it.
-      headsign: stopTime.headsign
-        ? tidyHeadsign(stopTime.headsign, route)
-        : seen?.headsign || onlyHeadsign(route),
-      tripId: stopTime.tripId,
-      // A loop calls twice at the stop in one trip: the rank of the stop tells which.
-      passage: stopTime.tripId && `${stopTime.tripId}|${stopTime.stopSequence ?? ''}`,
-      directionId: stopTime.directionId,
-      time: event.time,
-      minutes: Math.max(0, Math.floor((event.time - nowSeconds) / 60)),
-      delaySeconds: event.delay,
-      realtime: true,
-    });
-  }
-  return departures.sort((a, b) => a.time - b.time);
 }
 
 /**
@@ -520,54 +458,29 @@ export async function getStopFeed(config, stop, { now = Date.now() } = {}) {
 }
 
 /**
- * The retired stops the feed has named since the start: the operator serves them again,
- * an empty board there is "no departure" like anywhere else.
- * @type {Set<string>}
- */
-const servedAgain = new Set();
-
-/**
- * Throws for a stop the operator has removed (`retired`) while the feed has nothing for
- * it, whatever the route filter: an empty board would read "no upcoming departure".
- * @param {{ stopTimes: object[] }} feed
- * @param {{ id: string, routes: string[] }} stop
- * @param {number} nowSeconds
- */
-function assertServed(feed, stop, nowSeconds) {
-  if (!stopByCode(stop.id)?.retired || servedAgain.has(stop.id)) return;
-  if (departuresFromFeed(feed, { ...stop, routes: [] }, nowSeconds).length === 0) {
-    throw new DeparturesUnavailableError(stop.id);
-  }
-  servedAgain.add(stop.id);
-}
-
-/**
- * The upcoming departures of one watched stop (see `departuresFromFeed`).
+ * The feed holding the predictions of a stop, refused when it is frozen.
  *
  * @param {ReturnType<import('../config.js').normalizeConfig>} config
  * @param {{ id: string, routes: string[] }} stop
- * @param {{ now?: number, mono?: number, stops?: { id: string }[] }} [options]
- *   `now` dates the countdowns (wall clock), `mono` ages the cache
+ * @param {{ now: number, mono: number, stops?: { id: string }[] }} options
+ *   `now` dates the feed (wall clock), `mono` ages the cache
  */
-export async function fetchDepartures(
-  config,
-  stop,
-  { now = Date.now(), mono = performance.now(), stops } = {},
-) {
-  const feed = NETWORK.realtime.stopFeed
-    ? await getStopFeed(config, stop, { now })
-    : await getTripUpdates(config, {
-        now,
-        mono,
-        stops: stops ?? [...config.watched.stops, ...polledStops, stop],
-      });
+export async function fetchFeed(config, stop, { now, mono, stops }) {
+  if (NETWORK.realtime.stopFeed) {
+    return { runs: [], ...(await getStopFeed(config, stop, { now })) };
+  }
+  const feed = await getTripUpdates(config, {
+    now,
+    mono,
+    stops: stops ?? [...config.watched.stops, ...polledStops, stop],
+  });
   const nowSeconds = Math.floor(now / 1000);
   if (feed.timestamp && nowSeconds - feed.timestamp > DEAD_FEED_SECONDS) {
     const minutes = Math.round((nowSeconds - feed.timestamp) / 60);
     throw new RealtimeApiError(`${NETWORK.operator} TripUpdates feed is ${minutes} minutes old`, {
       userMessage: {
-        en: `The ${NETWORK.operator} real-time feed has not been updated for ${minutes} min: no departure is shown.`,
-        fr: `Le flux temps réel ${NETWORK.operator} n’est plus mis à jour depuis ${minutes} min : aucun passage n’est affiché.`,
+        en: `The ${NETWORK.operator} real-time feed has not been updated for ${minutes} min: it is not used.`,
+        fr: `Le flux temps réel ${NETWORK.operator} n’est plus mis à jour depuis ${minutes} min : il n’est pas utilisé.`,
       },
     });
   }
@@ -578,8 +491,5 @@ export async function fetchDepartures(
         'old: the predictions may be out of date.',
     );
   }
-  assertServed(feed, stop, nowSeconds);
-  const departures = departuresFromFeed(feed, stop, nowSeconds);
-  logger.debug(`Stop ${stopPlatformId(stop)}: ${departures.length} departure(s)`);
-  return departures;
+  return feed;
 }

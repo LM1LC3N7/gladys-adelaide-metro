@@ -59,9 +59,31 @@ Les passages suivis en temps réel sont en vert. Les horaires prévus portent un
   par minute pour tous vos arrêts à la fois. Le flux est reconstruit toutes les
   60 secondes : l’intégration ne le lit pas plus souvent, et l’intervalle le
   plus court réglable est de 60 secondes.
-- **Directions et descriptions des arrêts** : Transitous, un service
-  communautaire gratuit, interrogé environ une fois par jour et par arrêt (un
-  redémarrage de l’intégration redemande).
+- **Véhicules pas encore suivis** : le flux n’annonce qu’environ la prochaine demi-heure
+  d’un trajet, même pour un véhicule déjà en route. Les horaires prévus de l’arrêt le
+  complètent (en gris, avec un **~**). Un véhicule n’apparaît qu’une fois : dès qu’il est
+  suivi, sa prévision remplace l’heure prévue. Un trajet annulé dans le flux, un arrêt
+  qu’il saute et un véhicule vu passer ne sont pas affichés.
+  Les cars régionaux (LinkSA, Stateliner…), que le flux n’a jamais, sont laissés de côté.
+- **Une heure marquée ~ n’est pas une promesse** : le passage peut avoir été supprimé, ou
+  le véhicule être passé en avance, sans que le flux l’annonce. Un véhicule en retard au
+  départ de son premier arrêt quitte la liste 30 secondes après son heure prévue, et
+  revient quand il est suivi.
+- **Les horaires, les directions et les descriptions des arrêts** viennent de Transitous,
+  un service communautaire gratuit. Chacun de vos arrêts l’interroge une fois par
+  demi-heure (48 requêtes par jour) ; un arrêt très fréquenté avec un filtre de lignes
+  l’interroge jusqu’à trois fois plus, pour trouver une ligne rare. Les arrêts proposés et
+  ceux que vous cherchez sont demandés environ une fois par jour. Un redémarrage de
+  l’intégration redemande.
+- **Si les horaires ne répondent pas**, ou ne couvrent pas ce jour, les véhicules suivis
+  s’affichent toujours, avec « (liste incomplète) » dans le résumé. Si aucun n’arrive non
+  plus, l’arrêt dit que les passages sont inconnus, jamais un faux « aucun passage ». Les
+  horaires sont redemandés quelques minutes plus tard, puis de moins en moins souvent
+  tant que la panne dure.
+- **Si le temps réel est en panne** depuis plus de 5 minutes, les horaires prévus prennent
+  le relais, avec leur **~** et « (temps réel indisponible) » dans le résumé ; le widget,
+  l’action de scène et la ligne d’état le disent aussi. Si les horaires manquent aussi,
+  les passages sont inconnus.
 - **État des trains et du tramway** : les alertes de service ouvertes, lues
   toutes les 5 minutes (elles sont reconstruites toutes les 5 minutes ; 300
   secondes est l’intervalle le plus court).
@@ -70,14 +92,15 @@ Quand un serveur répond par une erreur, est surchargé (HTTP 429, 5xx) ou ne
 répond pas, l’intégration le laisse tranquille une minute, puis 2, 4… jusqu’à
 6 heures, ou plus longtemps s’il le demande (`Retry-After`, plafonné à 6
 heures). Cette pause survit à un redémarrage de l’intégration. Une lecture
-ratée ne change rien aux appareils ; après environ 3 minutes (3 lectures
-ratées de suite au moins), ils affichent 999 et une ligne vide (arrêts),
-`Inconnu` (lignes) et « Pas de données pour l’instant » dans le résumé, et la
-ligne d’état de l’intégration dit quand aura lieu le prochain essai, jusqu’à
+ratée ne change rien aux appareils. Les lignes affichent `Inconnu` après environ 3
+minutes (3 lectures ratées de suite au moins) ; un arrêt sans temps réel ni horaires
+affiche 999, une ligne vide et « Pas de données pour l’instant » après environ 7 minutes.
+La ligne d’état de l’intégration dit quand aura lieu le prochain essai, jusqu’à
 la prochaine bonne lecture. Les widgets et les actions de scène le disent
 aussi. Une ligne perturbée ou rétablie entre-temps lance ses scènes, une fois,
-à la première bonne lecture. Au-delà de 5 minutes, « Passage imminent »
-n’annonce pas en retard les seuils franchis entre-temps.
+à la première bonne lecture. Après une
+panne plus courte, ou due à Gladys, « Passage imminent » peut partir en retard ; au-delà
+de 5 minutes, il n’annonce pas les seuils franchis entre-temps.
 
 ## Surveiller d’autres arrêts (travail, école…)
 
@@ -120,9 +143,11 @@ Les lignes sont nommées par leur nom court, comme sur les panneaux : `281`,
 **Arrêt :**
 
 - **Prochain passage**, **Passage 2**… : les minutes d’attente. 999 veut dire
-  aucun passage à venir, ou pas de données pour l’instant.
+  qu’aucun passage n’arrive, ni suivi ni prévu, ou qu’il n’y a pas de données pour
+  l’instant (le résumé le précise).
 - **Ligne du prochain passage**… : la ligne (« 281 », « GAW »).
-- **Prochains passages** : un résumé, ex. `281 3 min · 288 11 min`.
+- **Prochains passages** : un résumé, ex. `281 3 min · 288 ~25 min` (« ~ » : prévu, non
+  suivi).
 
 **Trains et tramway :** pour chaque ligne de train (Belair, Gawler, Outer
 Harbor, Grange, Seaford, Flinders) et pour le tramway, un **état** (`Normal`,
@@ -145,8 +170,26 @@ de l’intégration le dit aussi.
 
 **Déclencheurs :**
 
-- **Passage imminent** : un passage passe sous 1, 2, 3, 5, 10 ou 15 minutes.
+- **Passage imminent** : un bus, un train ou un tramway **suivi en direct** passe
+  sous 1, 2, 3, 5, 10 ou 15 minutes. Vos scènes existantes continuent de fonctionner, sans
+  rien changer.
   Exemple : « quand la 281 est à 5 minutes, allumer l’entrée ».
+- **Passage imminent (au choix)** : le même, avec un choix de plus, **Passages pris en
+  compte**. « Suivis en direct seulement », le réglage de départ, est le déclencheur
+  ci-dessus. « Aussi les passages prévus, non suivis » compte aussi les heures marquées
+  **~** : la scène peut alors partir pour un véhicule qui passera bien plus tard, déjà
+  passé en avance, ou supprimé.
+- Pour les deux :
+  - À chaque passage, un véhicule ne lance qu’une fois la scène pour un même nombre de
+    minutes, même si son heure oscille, ou s’il est d’abord prévu puis suivi (redémarrer
+    l’intégration l’oublie). Si Gladys refuse l’événement, il est renvoyé une seule fois,
+    à la lecture suivante, s’il est encore vrai.
+  - Un véhicule déjà sous ce nombre de minutes quand il arrive dans la liste ne lance pas
+    la scène, ni un véhicule déjà parti.
+  - Après une panne, l’alerte peut partir en retard : écrivez {{minutes}} dans votre
+    message, plutôt que le nombre de minutes choisi.
+  - La scène reçoit l’arrêt, la ligne, les minutes, **Suivi en direct** (oui/non) et
+    **Suivi ou prévu** (en toutes lettres).
 - **État d’une ligne modifié** : une ligne est perturbée, revient à la
   normale, ou reçoit un avis. Exemple : « si la ligne de Gawler a un avis,
   m’envoyer un message ». Tant que le flux marque ses alertes d’un effet
@@ -156,27 +199,34 @@ de l’intégration le dit aussi.
 **Actions :**
 
 - **Lire les prochains passages** : ex. un message chaque matin « Votre 281
-  passe dans {{minutes}} minutes ». Quand l’arrêt n’est plus desservi,
-  l’action réussit quand même : le **Tableau des passages** (`summary`) vaut
-  « Arrêt plus desservi », et les nombres (`minutes`, `following_minutes`,
-  `count`) sont **vides**. `count` vaut 0 seulement quand aucun passage n’est
-  annoncé. Quand Adelaide Metro ne répond pas, l’action échoue et ne donne
-  aucune valeur. Dans les deux cas, la condition « `count` = 0 » est fausse.
+  passe dans {{minutes}} minutes ({{timing}}) ». Elle donne le premier passage même quand
+  il est seulement prévu : **Suivi en direct** et **Suivi ou prévu** le disent, **Suivant
+  suivi en direct** le dit pour le suivant. Quand l’arrêt n’est plus desservi, ou que son
+  numéro n’est pas du réseau, l’action réussit quand même : le **Tableau des passages**
+  (`summary`) vaut « Arrêt plus desservi » ou « Arrêt inconnu : vérifiez son numéro », et
+  les nombres (`minutes`, `following_minutes`, `count`) sont **vides**. `count` vaut 0
+  seulement quand aucun passage n’arrive, ni suivi ni prévu. Quand les passages sont
+  inconnus, ou que la ligne demandée peut manquer à la liste, l’action échoue et ne donne
+  aucune valeur. Dans tous ces cas, la condition « `count` = 0 » est fausse.
 - **Lire l’état d’une ligne** : renvoie l’état, le message de l’alerte et
   `normal` (vrai ou faux).
 
 ## Dépannage
 
-| Message ou symptôme                                                        | Que faire                                                                                                                                                                                  |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| « indiquez l’adresse de votre maison »                                     | _Paramètres → Maisons_ : placez la maison sur la carte, puis enregistrez à nouveau la configuration.                                                                                       |
-| « Gladys n’a pas partagé la position de votre maison »                     | Réinstallez l’intégration et acceptez l’accès à la position, ou tapez des numéros d’arrêt.                                                                                                 |
-| Rien dans l’onglet Découverte                                              | Lisez le message de la page de configuration : il dit ce qui manque.                                                                                                                       |
-| « L’arrêt … n’est pas dans la liste des arrêts Adelaide GTFS »             | Vérifiez le numéro à 5 positions du panneau. Un arrêt tout neuf arrive avec la version suivante de l’intégration.                                                                          |
-| « Adelaide GTFS a mal répondu ces derniers temps : prochain essai dans … » | Rien à faire : l’intégration réessaie seule à ce moment ; les appareils affichent 999 / `Inconnu`.                                                                                         |
-| Un arrêt reste à 999                                                       | Aucun passage à venir (la nuit), ou un filtre de lignes qui ne correspond à aucune ligne de l’arrêt.                                                                                       |
-| « Arrêt plus desservi »                                                    | Le réseau a supprimé, déplacé ou suspendu cet arrêt. Choisissez-en un autre avec « Chercher un arrêt » ; l'appareil remarche tout seul si l'arrêt est de nouveau desservi.                 |
-| Lignes `Inconnu` tôt le premier dimanche d’avril                           | Rien à faire : pendant l’heure répétée (de 2 h à 3 h, fin de l’heure d’été), les alertes ne se distinguent pas d’un flux figé depuis une heure ; les lignes restent `Inconnu` jusqu’à 3 h. |
+| Message ou symptôme                                                                                     | Que faire                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| « indiquez l’adresse de votre maison »                                                                  | _Paramètres → Maisons_ : placez la maison sur la carte, puis enregistrez à nouveau la configuration.                                                                                       |
+| « Gladys n’a pas partagé la position de votre maison »                                                  | Réinstallez l’intégration et acceptez l’accès à la position, ou tapez des numéros d’arrêt.                                                                                                 |
+| Rien dans l’onglet Découverte                                                                           | Lisez le message de la page de configuration : il dit ce qui manque.                                                                                                                       |
+| « Arrêt inconnu : vérifiez son numéro », « L’arrêt … n’est pas dans la liste des arrêts Adelaide GTFS » | Vérifiez le numéro à 5 positions du panneau. Un arrêt tout neuf arrive avec la version suivante de l’intégration.                                                                          |
+| « Adelaide GTFS a mal répondu ces derniers temps : prochain essai dans … »                              | Rien à faire : l’intégration réessaie seule à ce moment ; les arrêts affichent les horaires prévus en attendant, les lignes `Inconnu`.                                                     |
+| Un arrêt reste à 999                                                                                    | Aucun passage dans les 16 prochaines heures, ni suivi ni prévu, ou un filtre de lignes qui ne correspond à aucune ligne de l’arrêt.                                                        |
+| « Arrêt plus desservi »                                                                                 | Le réseau a supprimé, déplacé ou suspendu cet arrêt. Choisissez-en un autre avec « Chercher un arrêt » ; l'appareil remarche tout seul si l'arrêt est de nouveau desservi.                 |
+| « Horaire indisponible »                                                                                | Transitous ne connaît pas cet arrêt pour l’instant, et aucun véhicule suivi n’arrive. Rien à faire : il est redemandé toutes les demi-heures.                                              |
+| « (liste incomplète) », « Le service d’horaires (Transitous) ne répond pas »                            | Rien à faire : les véhicules suivis restent affichés, et les horaires sont redemandés.                                                                                                     |
+| « (temps réel indisponible) »                                                                           | Rien à faire : les arrêts affichent les horaires prévus (**~**) jusqu’au retour du temps réel.                                                                                             |
+| La scène « Passage imminent » ne part pas                                                               | Le véhicule n’était pas suivi en direct (**~**) : prenez « Passage imminent (au choix) » et choisissez « Aussi les passages prévus, non suivis ».                                          |
+| Lignes `Inconnu` tôt le premier dimanche d’avril                                                        | Rien à faire : pendant l’heure répétée (de 2 h à 3 h, fin de l’heure d’été), les alertes ne se distinguent pas d’un flux figé depuis une heure ; les lignes restent `Inconnu` jusqu’à 3 h. |
 
 ## Vie privée, données et licences
 
@@ -198,7 +248,7 @@ de l’intégration le dit aussi.
 - Adelaide Metro et son logo sont ou peuvent être des marques du gouvernement
   d’Australie-Méridionale ; cette intégration est non officielle, ni affiliée
   ni approuvée par lui, et n’utilise aucun logo.
-- Directions et descriptions des arrêts :
+- Horaires, directions et descriptions des arrêts :
   [Transitous](https://transitous.org/sources/), un service communautaire
   gratuit, à partir des mêmes données.
 - Code de l’intégration : licence Apache 2.0.

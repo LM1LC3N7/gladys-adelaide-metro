@@ -210,6 +210,18 @@ function headerMessage(cause, minutes) {
       };
 }
 
+/** The same without the minutes: the message of a line stays on screen for hours. */
+const LASTING_HEADER_MESSAGE = {
+  stale: {
+    en: `The ${NETWORK.operator} alerts feed is no longer updated: line status unknown.`,
+    fr: `Le flux des alertes ${NETWORK.operator} n’est plus mis à jour : état des lignes inconnu.`,
+  },
+  ahead: {
+    en: `The ${NETWORK.operator} alerts feed is dated in the future: line status unknown.`,
+    fr: `Le flux des alertes ${NETWORK.operator} est daté dans le futur : état des lignes inconnu.`,
+  },
+};
+
 /**
  * Every line unknown because of the header, or, after
  * UNTRUSTED_HEADER_READS reads in a row, a failed read.
@@ -221,14 +233,16 @@ function headerMessage(cause, minutes) {
 function untrustedHeader(cause, seconds, timestamp, language) {
   const minutes = Math.round(seconds / 60);
   const userMessage = headerMessage(cause, minutes);
+  const lastingMessage = LASTING_HEADER_MESSAGE[cause];
   logger.warn(userMessage.en);
   untrustedHeaderReads += 1;
   if (untrustedHeaderReads >= UNTRUSTED_HEADER_READS) {
     throw new RealtimeApiError(`${NETWORK.operator} alerts header ${cause} by ${minutes} min`, {
       userMessage,
+      lastingMessage,
     });
   }
-  return { timestamp, lines: unknownLines(userMessage[language] ?? userMessage.en) };
+  return { timestamp, lines: unknownLines(lastingMessage[language] ?? lastingMessage.en) };
 }
 
 /**

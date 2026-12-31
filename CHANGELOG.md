@@ -10,6 +10,29 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+### Fixed
+
+- A stop said "No upcoming departure" (999) when one was due that the real-time feed did not announce
+  yet: it gives about the next 30 minutes of a trip only. The timetable (Transitous) now completes the
+  board, marked "~" and grey, each vehicle shown once. 999 now means no departure, neither tracked nor
+  scheduled. A stop asks Transitous once every half hour; it was once a day.
+- When the timetable is missing and no vehicle is tracked, a stop says that the departures are unknown,
+  no longer "No upcoming departure".
+- After 5 minutes without the real-time feed, a stop shows its timetable, "(real time unavailable)", instead
+  of 999. For shorter failures the last good read stays in use.
+- A stop number the network does not have is no longer said to be a failure of Adelaide Metro: the device
+  reads "Unknown stop: check its number".
+- The message of the lines during a failure no longer keeps a number of minutes that was soon wrong.
+- An event Gladys refuses is sent once more, at the next read, if it still holds. A vehicle that has
+  already left starts no scene.
+
+### Added
+
+- Scene trigger "Departure approaching (choice)": tracked live only, or also scheduled. Scenes made with
+  "Departure approaching" keep working unchanged, for the vehicles tracked live.
+- Scene variables "Tracked live (yes/no)" and "Tracked or scheduled", for both triggers and for "Read the
+  next departures", which also gets "Following one tracked live".
+
 ## [0.1.4] - 2026-12-31
 
 ### Fixed

@@ -9,10 +9,16 @@ import assert from 'node:assert/strict';
 import { createFakeGladys } from './helpers/fakeGladys.js';
 import { encodeFeed } from './helpers/gtfsRealtimeEncoder.js';
 import { normalizeConfig } from '../src/config.js';
+import { stopTimesPayload } from './helpers/fixtures.js';
 import { restoreFetch, stubFetch } from './helpers/stubFetch.js';
-import { clearRealtimeCache, fetchDepartures } from '../src/api/realtime.js';
+import { clearBoardMemory, fetchBoard } from '../src/api/board.js';
+import { clearRealtimeCache } from '../src/api/realtime.js';
 import { searchStops, stopByCode, stopsNear } from '../src/api/stops.js';
-import { DeparturesUnavailableError, stopTimes } from '../src/api/transitous.js';
+import {
+  clearTransitousCache,
+  DeparturesUnavailableError,
+  timetableOf,
+} from '../src/api/transitous.js';
 import { pollDevice } from '../src/devices/index.js';
 import { clearPollSchedule } from '../src/devices/pollSchedule.js';
 import { clearReadings } from '../src/devices/readings.js';
@@ -50,6 +56,7 @@ const feedAt = (stopId) => {
 
 /** One poll of the device; what it published, by feature. */
 async function poll(gladys, config, feed) {
+  // No timetable is asked for: `stubFetch` refuses any other request.
   stubFetch({ [TRIP_UPDATES]: feed });
   gladys.published.length = 0;
   clearPollSchedule();
@@ -65,6 +72,8 @@ async function poll(gladys, config, feed) {
 
 beforeEach(() => {
   clearRealtimeCache();
+  clearTransitousCache();
+  clearBoardMemory();
   clearReadings();
   clearSceneMemory();
   clearPollSchedule();
@@ -89,6 +98,7 @@ test('the device of a removed stop says so, and works again when the stop does',
   const elsewhere = stopByCode(SERVED).ids[0];
   for (const language of ['fr', 'en']) {
     clearRealtimeCache();
+    clearBoardMemory();
     clearReadings();
     const gladys = createFakeGladys();
     const config = configOf({ stops: REMOVED, max_departures: 1, language });
@@ -106,7 +116,10 @@ test('the device of a removed stop says so, and works again when the stop does',
     assert.deepEqual(action, {
       route: '',
       minutes: null,
+      realtime: null,
+      timing: '',
       following_minutes: null,
+      following_realtime: null,
       summary: SUMMARY[language],
       count: null,
     });
@@ -126,75 +139,86 @@ test('the device of a removed stop says so, and works again when the stop does',
     const [stop] = config.watched.stops;
     stubFetch({ [TRIP_UPDATES]: feedAt(elsewhere) });
     const later = { now: Date.now() + 200_000, mono: performance.now() + 200_000 };
-    assert.deepEqual(await fetchDepartures(config, stop, later), []);
+    assert.deepEqual(await fetchBoard(config, stop, later), {
+      departures: [],
+      incomplete: null,
+    });
   }
 });
 
 test('a filter on another route does not make a stop "no longer served"', async () => {
   const config = configOf({ stops: `${REMOVED}@ZZ, ${SERVED}` });
   const [filtered, served] = config.watched.stops;
-  stubFetch({ [TRIP_UPDATES]: feedAt(stopByCode(REMOVED).ids[0]) });
-  assert.deepEqual(await fetchDepartures(config, filtered), []);
-  assert.deepEqual(await fetchDepartures(config, served), []);
+  const landmark = stopByCode(NETWORK.timetableLandmark).ids[0];
+  stubFetch({
+    [TRIP_UPDATES]: feedAt(stopByCode(REMOVED).ids[0]),
+    // Nothing here, buses at the stop that tells the timetable covers today.
+    '/v5/stoptimes': (url) =>
+      stopTimesPayload(
+        Date.now(),
+        url.includes(`_${landmark}&`) ? [{ minutes: 9, stopId: landmark }] : [],
+      ),
+  });
+  assert.deepEqual((await fetchBoard(config, filtered)).departures, []);
+  assert.deepEqual((await fetchBoard(config, served)).departures, []);
 });
+
+/** The timetable of a stop, nothing kept from the read before. */
+const readNow = (code) => {
+  clearTransitousCache();
+  return timetableOf(code);
+};
 
 test('Transitous: an unknown stop is not an outage, and one unknown id leaves the others', async (t) => {
   const notFound = { status: 404, body: 'stop not found' };
   stubFetch({ '/v5/stoptimes': notFound });
-  await assert.rejects(stopTimes(REMOVED), (err) => {
-    assert.ok(err instanceof DeparturesUnavailableError);
-    assert.deepEqual([err.retired, err.summary], [true, SUMMARY]);
-    return true;
-  });
-  await assert.rejects(stopTimes(SERVED), (err) => {
-    assert.ok(err instanceof DeparturesUnavailableError);
-    assert.equal(err.retired, false);
-    assert.deepEqual(err.summary, { en: 'Timetable unavailable', fr: 'Horaire indisponible' });
-    assert.match(
-      err.userMessage.en,
-      /^The timetable service \(Transitous\) does not know stop 13294 /,
-    );
-    assert.match(err.userMessage.fr, /ne connaît pas l’arrêt 13294 pour l’instant/);
-    return true;
-  });
+  await assert.rejects(readNow(SERVED), { name: 'TransitousError', status: 404 });
+  assert.deepEqual(new DeparturesUnavailableError(REMOVED).summary, SUMMARY);
+  const unknown = new DeparturesUnavailableError(SERVED);
+  assert.deepEqual(unknown.summary, { en: 'Timetable unavailable', fr: 'Horaire indisponible' });
+  assert.match(
+    unknown.userMessage.en,
+    /^The timetable service \(Transitous\) does not know stop 13294 /,
+  );
+  assert.match(unknown.userMessage.fr, /ne connaît pas l’arrêt 13294 pour l’instant/);
 
   // A code read by two ids.
   const stop = stopByCode(SERVED);
   const { ids, query } = stop;
   t.after(() => Object.assign(stop, { ids, query }));
   Object.assign(stop, { ids: ['A1', 'B2'], query: ['A1', 'B2'] });
-  const place = { departure: new Date(Date.now() + 600_000).toISOString() };
+  const listed = [{ minutes: 10, stopId: 'B2', routeId: 'X', shortName: 'X' }];
   const two = (first) => (url) =>
-    url.includes('A1') ? first : { stopTimes: [{ place, routeShortName: 'X' }] };
+    url.includes('_A1&') ? first : stopTimesPayload(Date.now(), listed);
   stubFetch({ '/v5/stoptimes': two(notFound) });
   assert.deepEqual(
-    (await stopTimes(SERVED)).map(({ route }) => route),
+    (await readNow(SERVED)).departures.map(({ route }) => route),
     ['X'],
   );
   // Not read is not unknown: the list would be cut without a word.
   stubFetch({ '/v5/stoptimes': two({ status: 400, body: 'no' }) });
-  await assert.rejects(stopTimes(SERVED), { name: 'TransitousError', status: 400 });
+  await assert.rejects(readNow(SERVED), { name: 'TransitousError', status: 400 });
   // Known, without any departure.
   stubFetch({ '/v5/stoptimes': { stopTimes: [] } });
-  assert.deepEqual(await stopTimes(SERVED), []);
+  assert.deepEqual((await readNow(SERVED)).departures, []);
 });
 
-test('a stop Transitous does not know is a failed read, not a removed stop', async () => {
-  // Unknown for now: the last board stands until the outage is declared.
+test('a stop Transitous does not know says so, and is neither removed nor an outage', async () => {
   const config = configOf({ stops: SERVED, max_departures: 1 });
-  const stop = stopByCode(SERVED);
-  stop.scheduleOnly = true;
-  try {
-    stubFetch({ '/v5/stoptimes': { status: 404, body: 'stop not found' } });
-    const gladys = createFakeGladys();
-    await assert.rejects(
-      pollDevice(gladys, { external_id: `transit-stop:${SERVED}` }, config),
-      DeparturesUnavailableError,
-    );
-    assert.deepEqual(gladys.published, []);
-  } finally {
-    stop.scheduleOnly = false;
+  stubFetch({
+    [TRIP_UPDATES]: feedAt('elsewhere'),
+    '/v5/stoptimes': { status: 404, body: 'stop not found' },
+  });
+  const gladys = createFakeGladys();
+  const device = { external_id: `transit-stop:${SERVED}` };
+  for (let i = 0; i < 5; i += 1) {
+    clearPollSchedule();
+    await pollDevice(gladys, device, config);
   }
+  assert.deepEqual(
+    gladys.published.map(({ state, text }) => state ?? text),
+    ['Timetable unavailable', NO_DEPARTURE_MINUTES, ''],
+  );
 });
 
 test('a new GTFS keeps every key, retires what is gone, and gives no key to another stop', () => {

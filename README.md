@@ -4,7 +4,8 @@ External integration for [Gladys Assistant](https://gladysassistant.com) that
 brings the public transport of Adelaide (South Australia) into your smart
 home, from the open data of the Government of South Australia:
 
-- **next bus, train and tram departures in real time** for every stop;
+- **next bus, train and tram departures** for every stop, in real time, completed with
+  the timetable;
 - **status of the six train lines and of the tram** (Belair, Gawler, Outer
   Harbor, Grange, Seaford, Flinders, Tram), from the open service alerts.
 
@@ -32,7 +33,7 @@ User documentation: [français](docs/fr.md) · [English](docs/en.md).
 | --------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Devices               | one per stop (minutes to wait, route, summary), one for the trains and the tram (status + message per line) |
 | Dashboard widgets     | departures board, train and tram status                                                                     |
-| Scene triggers        | departure approaching (1–15 min), line disrupted / restored / notice                                        |
+| Scene triggers        | departure approaching (1–15 min), tracked live or also scheduled, line disrupted / restored / notice        |
 | Scene actions         | read the next departures of a stop, read the status of a line                                               |
 | Configuration buttons | find a stop by name                                                                                         |
 
@@ -58,7 +59,9 @@ Requires Gladys **5.3.0** or later.
   it were UTC: a header more than an hour ahead is read back by the Adelaide
   offset; still ahead after that, or older than 30 minutes, every line is
   unknown. The alert bodies are HTML, read as text.
-- **Directions and stop descriptions**: [Transitous](https://transitous.org/sources/).
+- **Timetable, directions and stop descriptions**: [Transitous](https://transitous.org/sources/):
+  the timetable of a stop is asked for once every half hour and completes the real time
+  (`src/api/board.js`), which only announces about 30 minutes of each trip.
 - **Politeness**: a User-Agent naming the integration, one read of each feed
   per interval whatever the number of stops, bodies bounded (8 MB), and a
   pause per source after a 429, a 5xx or no answer (1 minute doubling up to
@@ -111,9 +114,9 @@ for the architecture and the conventions.
 - Adelaide Metro and its logo are or may be trademarks of the Government of South
   Australia; this integration is unofficial, not affiliated with nor endorsed
   by it.
-- Directions and stop descriptions: [Transitous](https://transitous.org/sources/)
-  (free community service; the integration sends a User-Agent naming it and
-  caches every description for a day).
+- Timetable, directions and stop descriptions: [Transitous](https://transitous.org/sources/)
+  (free community service; the integration sends a User-Agent naming it, asks for the
+  timetable of a stop every half hour, and caches every description for a day).
 - Code: Apache License 2.0. Parts of `src/devices/` are adapted from
   [prohand/gladys-transport-commun-lyonnais](https://github.com/prohand/gladys-transport-commun-lyonnais)
   (Apache-2.0), see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

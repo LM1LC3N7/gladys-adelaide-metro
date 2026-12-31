@@ -4,13 +4,11 @@
 // One device per stop the user watches (typed in the configuration, suggested
 // near the house, or created from an earlier suggestion). Read-only, refreshed
 // by polling at `departures_poll_frequency` (departures are countdowns: they
-// are only useful while fresh). Two sources, same board:
-//   - with an operator key, the real-time predictions: every watched stop
-//     reads the same network feed, read once per interval (see
-//     src/api/realtime.js);
-//   - without one, the departures Transitous knows (src/api/transitous.js):
-//     the timetable, marked "~" as a scheduled time, and the real time where
-//     Transitous has it; never read faster than every two minutes.
+// are only useful while fresh). The board (src/api/board.js) is the real-time
+// feed, read once per interval for every stop, completed with the timetable of
+// the stop (src/api/transitous.js, read every half hour): a scheduled time is
+// marked "~". Without an operator key, or at a stop the feed leaves out, the
+// board is the timetable only, never read faster than every two minutes.
 //
 // Features, for each of the N next departures (N = `max_departures`):
 //   - "Departure n"        : minutes to wait     (duration sensor)
@@ -39,9 +37,10 @@ import {
 import { TEXT_FEATURE_RANGE } from './featureRange.js';
 import { changedStates } from './stateCache.js';
 import { publishDeviceStates } from './publish.js';
-import { fetchDepartures, RealtimeApiError } from '../api/realtime.js';
-import { DeparturesUnavailableError, knownStop, scheduledDepartures } from '../api/transitous.js';
-import { stopByCode } from '../api/stops.js';
+import { BOARD_MINUTES, fetchBoard } from '../api/board.js';
+import { RealtimeApiError } from '../api/realtime.js';
+import { DeparturesUnavailableError, knownStop } from '../api/transitous.js';
+import { shownRoute, stopByCode } from '../api/stops.js';
 import { NETWORK } from '../network.js';
 
 export const DEVICE_TYPE = 'transit-stop';
@@ -49,7 +48,8 @@ export const DEVICE_TYPE = 'transit-stop';
 const logger = createLogger({ name: DEVICE_TYPE });
 
 // The countdown of "no departure": a sentinel rather than an empty value.
-export const NO_DEPARTURE_MINUTES = 999;
+// A board stops short of it.
+export const NO_DEPARTURE_MINUTES = BOARD_MINUTES;
 
 /** Feature key of the n-th departure countdown (n starts at 1). */
 export const departureFeatureKey = (rank) => `departure_${rank}`;
@@ -63,6 +63,9 @@ const LABELS = {
     route: (rank) => (rank === 1 ? 'Next departure route' : `Departure ${rank} route`),
     summary: 'Next departures',
     none: 'No upcoming departure',
+    incomplete: 'incomplete list',
+    noneScheduled: 'No scheduled departure',
+    realtimeDown: 'real time unavailable',
     stop: 'stop',
   },
   fr: {
@@ -70,26 +73,41 @@ const LABELS = {
     route: (rank) => (rank === 1 ? 'Ligne du prochain passage' : `Ligne du passage ${rank}`),
     summary: 'Prochains passages',
     none: 'Aucun passage à venir',
+    incomplete: 'liste incomplète',
+    noneScheduled: 'Aucun passage prévu',
+    realtimeDown: 'temps réel indisponible',
     stop: 'arrêt',
   },
 };
 
 /**
  * One-line board: "99 3 min · 99 11 min · 14 14 min". A scheduled time (no
- * real-time tracking) carries a "~".
+ * real-time tracking) carries a "~", and a list that may miss departures, or has the
+ * timetable only for want of the feed, says so.
  * @param {{ route: string, minutes: number, realtime?: boolean }[]} departures
  * @param {string} language
+ * @param {unknown} [incomplete] truthy when the list may miss departures
+ * @param {unknown} [realtimeDown] truthy when the feed could not be read
  */
-export function formatSummary(departures, language = 'fr') {
+export function formatSummary(
+  departures,
+  language = 'fr',
+  incomplete = null,
+  realtimeDown = undefined,
+) {
+  const labels = LABELS[language];
   if (departures.length === 0) {
-    return LABELS[language].none;
+    return realtimeDown ? `${labels.noneScheduled} (${labels.realtimeDown})` : labels.none;
   }
-  return departures
+  const board = departures
     .map(
       (departure) =>
-        `${departure.route} ${departure.realtime === false ? '~' : ''}${departure.minutes} min`,
+        `${shownRoute(departure)} ${departure.realtime === false ? '~' : ''}${departure.minutes} min`,
     )
     .join(' · ');
+  const notes = [realtimeDown && labels.realtimeDown, incomplete && labels.incomplete];
+  const said = notes.filter(Boolean).join(', ');
+  return said ? `${board} (${said})` : board;
 }
 
 /** What every stop device name starts with, so that a list of devices mixing
@@ -126,11 +144,6 @@ export const NO_DATA_SUMMARY = {
   en: 'No data right now: departures unknown.',
   fr: 'Pas de données pour l’instant : passages inconnus.',
 };
-
-const UNKNOWN_STOP_MESSAGE = (code) => ({
-  en: `Stop ${code} is not in the ${NETWORK.operator} stop list: check the number on the sign, or update the integration.`,
-  fr: `L’arrêt ${code} n’est pas dans la liste des arrêts ${NETWORK.operator} : vérifiez le numéro sur le panneau, ou mettez l’intégration à jour.`,
-});
 
 /**
  * Where the departures of one stop come from: the configured source, except
@@ -247,27 +260,22 @@ export function createStopBlueprint(stop) {
      * The upcoming departures of the stop, soonest first, route filter
      * applied. Shared by the poll, the dashboard widget and the scene action,
      * so the three always agree on what "the next bus" is.
+     * @returns {ReturnType<typeof fetchBoard>}
      */
     read(config) {
       if (!stopByCode(stop.id)) {
+        // A wrong number, not a source down: it is no failed read (src/devices/outage.js).
+        return Promise.reject(new DeparturesUnavailableError(stop.id));
+      }
+      const source = stopSource(config, stop);
+      if (source === 'none') {
         return Promise.reject(
-          new RealtimeApiError(`Unknown stop ${stop.id}`, {
-            userMessage: UNKNOWN_STOP_MESSAGE(stop.id),
+          new RealtimeApiError('No departure source configured', {
+            userMessage: NO_SOURCE_MESSAGE,
           }),
         );
       }
-      switch (stopSource(config, stop)) {
-        case 'realtime':
-          return fetchDepartures(config, stop);
-        case 'schedule':
-          return scheduledDepartures(stop);
-        default:
-          return Promise.reject(
-            new RealtimeApiError('No departure source configured', {
-              userMessage: NO_SOURCE_MESSAGE,
-            }),
-          );
-      }
+      return fetchBoard(config, stop, { source });
     },
 
     /**
@@ -299,23 +307,29 @@ export function createStopBlueprint(stop) {
 
     async onPoll(gladys, config) {
       const ids = gladys.externalIds(DEVICE_TYPE, platformId);
-      let departures = [];
+      let board = { departures: [] };
       let unavailable = null;
       try {
-        departures = await this.read(config);
-        logger.info(`Stop ${platformId}: ${departures.length} departure(s) upcoming`);
+        board = await this.read(config);
+        logger.info(`Stop ${platformId}: ${board.departures.length} departure(s) upcoming`);
       } catch (err) {
-        if (!(err instanceof DeparturesUnavailableError && err.retired)) throw err;
-        // Not an outage: the stop is served no more, and the device says so at once.
+        if (!(err instanceof DeparturesUnavailableError)) throw err;
+        // Not an outage: no source is down, and the device says at once what is wrong.
         unavailable = err;
       }
+      const { departures, incomplete, realtimeDown } = board;
 
       const states = [
         {
           device_feature_external_id: ids.feature(SUMMARY_FEATURE),
           text: unavailable
             ? unavailable.summary[config.language]
-            : formatSummary(departures.slice(0, config.max_departures), config.language),
+            : formatSummary(
+                departures.slice(0, config.max_departures),
+                config.language,
+                incomplete,
+                realtimeDown,
+              ),
         },
       ];
 
@@ -325,13 +339,11 @@ export function createStopBlueprint(stop) {
           device_feature_external_id: ids.feature(departureFeatureKey(rank)),
           // A sentinel rather than nothing: a stale "2 min" left over from the
           // last read would read as a bus that is never coming.
-          state: departure
-            ? Math.min(departure.minutes, NO_DEPARTURE_MINUTES)
-            : NO_DEPARTURE_MINUTES,
+          state: departure ? departure.minutes : NO_DEPARTURE_MINUTES,
         });
         states.push({
           device_feature_external_id: ids.feature(departureRouteFeatureKey(rank)),
-          text: departure ? departure.route : '',
+          text: departure ? shownRoute(departure) : '',
         });
       }
 
@@ -344,7 +356,7 @@ export function createStopBlueprint(stop) {
       if (unavailable) return undefined;
       // The whole board, not the published slice: the scene triggers watch
       // every route of the stop (see src/scenes/triggers.js).
-      return departures;
+      return board;
     },
   };
 }

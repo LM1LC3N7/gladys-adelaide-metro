@@ -308,14 +308,16 @@ test('an untrusted header says why on every line, then fails after 3 reads in a 
   const stale = await read(NOW - 40 * 60);
   for (const line of stale.lines) {
     assert.equal(line.status, LINE_STATUS.UNKNOWN);
-    assert.match(line.message, /n’est plus mis à jour depuis 40 min/);
+    // No minutes: the message stays on screen when the reads fail.
+    assert.match(line.message, /n’est plus mis à jour : état des lignes inconnu/);
   }
   const ahead = await read(NOW + 20 * 60);
-  assert.match(ahead.lines[0].message, /daté de 20 min dans le futur/);
+  assert.match(ahead.lines[0].message, /daté dans le futur/);
   await assert.rejects(read(NOW - 40 * 60), (err) => {
     assert.ok(err instanceof RealtimeApiError);
     assert.match(err.userMessage.en, /not been updated for 40 min/);
     assert.match(err.userMessage.fr, /état des lignes inconnu/);
+    assert.doesNotMatch(err.lastingMessage.fr, /\d/);
     return true;
   });
   // A good header resets the count.
@@ -326,7 +328,7 @@ test('an untrusted header says why on every line, then fails after 3 reads in a 
   restoreFetch();
   stubFetch({ [ALERTS]: alertsFeed([], NOW - 40 * 60) });
   const english = await fetchLineStatus(normalizeConfig(), { now: NOW_MS });
-  assert.match(english.lines[0].message, /^The Adelaide GTFS alerts feed has not been updated/);
+  assert.match(english.lines[0].message, /^The Adelaide GTFS alerts feed is no longer updated/);
 });
 
 test('HTML entities, named and numeric, are read; a body is cut at 20,000 characters', () => {

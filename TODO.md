@@ -123,7 +123,7 @@ trip_updates` (255 KB), `service_alerts` (80 KB), `vehicle_positions` and
 
 ## Next
 
-- Mutants: `scripts/mutants.json` (30: the 20 shared ones and 10 on the
+- Mutants: `scripts/mutants.json` (the shared ones and those of the
   Adelaide additions). Run them again after a change of a guard.
 - Watch a real train or tram alert: if the feed keeps UNKNOWN_EFFECT for
   "Buses replace trains", consider reading the title ("Bus replacement",
@@ -134,8 +134,12 @@ trip_updates` (255 KB), `service_alerts` (80 KB), `vehicle_positions` and
 
 ## Next patch
 
-Next patch (review r3 minors): test the no-consistent-offset branch of alertsTimestamp; a clearer message than 'not updated for 60 min' during the repeated April hour.
-
-Next patch: the memory of a removed stop stays until the restart (src/scenes/triggers.js:83); a bus seen again just after it left starts its remaining thresholds; retry once an event Gladys refuses
-
-Next patch: say in the docs (EN, FR) that after an outage a threshold may start late, and advise {{minutes}} in the message; the frozen cause of an outage without a number of minutes (texts in _lots/hors-lot/review-panne-c-r2.md, point 4); update-stops (LASTING_DAYS) refuses every new stop in the last 14 days of the timetable
+- Review r3 minors: test the no-consistent-offset branch of `alertsTimestamp`; a clearer
+  message than "not updated for 60 min" during the repeated April hour.
+- The memory of a removed stop stays until the restart (`src/scenes/triggers.js`).
+- **Known limit of `update-stops`**: `lastingStopIds` keeps a new stop only when served for
+  `LASTING_DAYS` (14) days or more. In the last 14 days of the timetable that refuses every
+  new stop: run it with a GTFS that has more than 14 days left.
+- **Known limits of the scheduled departures**: one may be a trip that does not run, when
+  the feed says nothing of it. At the first read after a start, a vehicle that went by
+  early while the feed no longer lists the stop may show until its scheduled time.

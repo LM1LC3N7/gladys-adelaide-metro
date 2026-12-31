@@ -111,6 +111,13 @@ export function normalizeRoute(route) {
 }
 
 /**
+ * The route a departure shows: "?" when neither source names it, for a blank would
+ * read as a missing word.
+ * @param {{ route: string }} departure
+ */
+export const shownRoute = (departure) => departure.route || '?';
+
+/**
  * Distance in meters between two points (haversine): enough precision to sort
  * the stops of a neighborhood.
  */
