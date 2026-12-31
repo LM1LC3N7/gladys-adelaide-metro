@@ -113,6 +113,11 @@ cards.
   Names are in mixed case ("Stop D North Tce - North side"). 13 agencies: the
   five "Adelaide Metro (…)" ones are kept, the regional coaches left out
   (7,654 codes, 532 routes once filtered).
+- **Stops gone from the GTFS**: `update-stops` keeps every key in place. One whose
+  stop_ids the GTFS has no more goes in `retired` of `gtfs/stops.json`: never
+  proposed, still read, "Stop no longer served" once neither the real time nor Transitous has it
+  (2026-12-31: 7,662 codes, 1 of them retired). Merely suspended stops, still in the GTFS, are not retired.
+  `npm run update-stops -- <file.zip>` reads a local archive.
 - **Routes**: `route_id` equals the short name ("100", "H30", "GAW").
   Trains: BEL, GAW/GAWC/SALIS, OUTHA/OSBORN/PTDOCK, GRNG, SEAFRD/NOAR,
   FLNDRS; tram: GLNELG, BTANIC, FESTVL.

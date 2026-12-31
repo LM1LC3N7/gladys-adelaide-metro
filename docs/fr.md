@@ -167,6 +167,7 @@ de l’intégration le dit aussi.
 | « L’arrêt … n’est pas dans la liste des arrêts Adelaide GTFS »             | Vérifiez le numéro à 5 positions du panneau. Un arrêt tout neuf arrive avec la version suivante de l’intégration.                                                                          |
 | « Adelaide GTFS a mal répondu ces derniers temps : prochain essai dans … » | Rien à faire : l’intégration réessaie seule à ce moment ; les appareils affichent 999 / `Inconnu`.                                                                                         |
 | Un arrêt reste à 999                                                       | Aucun passage à venir (la nuit), ou un filtre de lignes qui ne correspond à aucune ligne de l’arrêt.                                                                                       |
+| « Arrêt plus desservi »                                                    | Le réseau a supprimé, déplacé ou suspendu cet arrêt. Choisissez-en un autre avec « Chercher un arrêt » ; l'appareil remarche tout seul si l'arrêt est de nouveau desservi.                 |
 | Lignes `Inconnu` tôt le premier dimanche d’avril                           | Rien à faire : pendant l’heure répétée (de 2 h à 3 h, fin de l’heure d’été), les alertes ne se distinguent pas d’un flux figé depuis une heure ; les lignes restent `Inconnu` jusqu’à 3 h. |
 
 ## Vie privée, données et licences

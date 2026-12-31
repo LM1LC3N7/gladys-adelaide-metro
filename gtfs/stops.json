@@ -1,4 +1,4 @@
-{"generated":"2026-12-10","source":"https://gtfs.adelaidemetro.com.au/v1/static/latest/google_transit.zip","terms":"https://creativecommons.org/licenses/by/4.0/","stops":[
+{"generated":"2026-12-31","source":"https://gtfs.adelaidemetro.com.au/v1/static/latest/google_transit.zip","terms":"https://creativecommons.org/licenses/by/4.0/","stops":[
 ["10001","Stop 92 Alawoona Rd - West side",-34.66088,138.70352,["1"],["1"]],
 ["10002","Stop 92 Alawoona Rd - East side",-34.66114,138.70346,["2"],["2"]],
 ["10003","Stop 93 Alawoona Rd - West side",-34.66324,138.70171,["3"],["3"]],
@@ -439,6 +439,7 @@
 ["10500","Stop 50 Main North Rd - North West side",-34.761638,138.673228,["514"],["514"]],
 ["10501","Stop 50/E Ann St - West side",-34.761763,138.647974,["515"],["515"]],
 ["10502","Stop 43 Kings Rd - South side",-34.762574,138.596843,["516"],["516"]],
+["10503","Stop 49 Church St - West side",-34.762639,138.645402,["517"],["517"]],
 ["10504","Stop 58 Saints Rd - North East side",-34.762445,138.663327,["518"],["518"]],
 ["10505","Stop 49A Waterloo Corner Rd - South West side",-34.762321,138.638857,["519"],["519"]],
 ["10506","Stop 43 Kings Rd - North side",-34.762385,138.597127,["520"],["520"]],
@@ -3371,6 +3372,7 @@
 ["13724","Stop 3 Richmond Rd - North side",-34.941891,138.573291,["3846"],["3846"]],
 ["13725","Stop 1 Unley Rd - East side",-34.94206,138.60689,["3847"],["3847"]],
 ["13726","Stop 3 Richmond Rd - South side",-34.942115,138.572492,["3848"],["3848"]],
+["13728","Stop 3A Richmond Rd - North side",-34.942181,138.567174,["3850"],["3850"]],
 ["13729","Stop 3A Richmond Rd - South side",-34.942291,138.568841,["3851"],["3851"]],
 ["13730","Stop 8F Marion Rd - West side",-34.942364,138.553101,["3852"],["3852"]],
 ["13731","Stop 4 Richmond Rd - North side",-34.942271,138.565656,["3853"],["3853"]],
@@ -3991,6 +3993,7 @@
 ["14419","Stop 19 Hendrie St - West side",-34.981443,138.546509,["4551"],["4551"]],
 ["14420","Stop 17A East Pkwy - East side",-34.981793,138.59888,["4552"],["4552"]],
 ["14421","Stop 19 Hendrie St - East side",-34.98155,138.54661,["4553"],["4553"]],
+["14423","Stop Temp High St - North side",-34.98175,138.513593,["4555"],["4555"]],
 ["14424","Stop 21 Morphett Rd - West side",-34.982734,138.538178,["4556"],["4556"]],
 ["14425","Stop 21 Morphett Rd - East side",-34.982627,138.538342,["4557"],["4557"]],
 ["14426","Stop 30F Piccadilly Rd - East side",-34.98232,138.72638,["4558"],["4558"]],
@@ -4436,6 +4439,7 @@
 ["14892","Stop 28 Main Rd - East side",-35.012376,138.622078,["5027"],["5027"]],
 ["14894","Stop 25 Main South Rd - South East side",-35.012142,138.575742,["5029"],["5029"]],
 ["14895","Stop 43 Mt Barker Rd - South East side",-35.013239,138.740422,["5030"],["5030"]],
+["14896","Stop 29B Morphett Rd - East side",-35.014976,138.540807,["5031"],["5031"]],
 ["14897","Stop 29F Diagonal Rd - North East side",-35.01352,138.54438,["5032"],["5032"]],
 ["14898","Stop 29B Morphett Rd - West side",-35.01434,138.54056,["5033"],["5033"]],
 ["14899","Stop 48 Mt Barker Rd - South side",-35.013063,138.771263,["5034"],["5034"]],
@@ -4475,6 +4479,7 @@
 ["14937","Stop 28 Sturt Rd - South side",-35.016873,138.567594,["5074"],["5074"]],
 ["14938","Stop 35 Hawthorndene Dr - North side",-35.01647,138.63169,["5075"],["5075"]],
 ["14939","Stop 35 Hawthorndene Dr - South side",-35.01656,138.63235,["5076"],["5076"]],
+["14940","Stop 30 Morphett Rd - East side",-35.01657,138.541,["5077"],["5077"]],
 ["14941","Stop 40B Churinga Rd - North West side",-35.01581,138.73018,["5078"],["5078"]],
 ["14942","Stop 34 Hawthorndene Dr - North side",-35.01659,138.62894,["5079"],["5079"]],
 ["14944","Stop 37 Rankeys Hill Rd - West side",-35.01668,138.63822,["5081"],["5081"]],
@@ -6869,6 +6874,8 @@
 ["17981","Stop 61 The Grove Way / Stanford Rd - South side",-34.769687,138.678052,["100889"],["100889"]],
 ["17982","Stop 2 / Zone B King William Rd - North West side",-34.912509,138.598543,["100890"],["100890"]],
 ["17983","Stop 70 Reynell Rd - South side",-35.093723,138.54491,["100891"],["100891"]],
+["17984","Stop Temp Wigley Reserve - South side",-34.97681,138.513148,["100892"],["100892"]],
+["17985","Stop Temp Wigley Reserve - North side",-34.976497,138.513085,["100893"],["100893"]],
 ["17988","Entertainment Centre Tram Stop",-34.907292,138.575041,["100896"],["100896"]],
 ["17989","Royal Adelaide Hospital Tram Stop",-34.922104,138.588056,["100897"],["100897"]],
 ["17990","Bonython Park Tram Stop",-34.91327,138.577783,["100898"],["100898"]],
@@ -7445,6 +7452,7 @@
 ["18790","Stop 78B Golden Grove Rd - West side",-34.77323,138.72723,["101700"],["101700"]],
 ["18791","Stop 40P Andrew Smith Dr - North side",-34.772171,138.608277,["101701"],["101701"]],
 ["18794","Paradise Interchange Terminus",-34.868402,138.661709,["101704"],["101704"]],
+["18802","Stop Temp High St - South side",-34.981895,138.5136,["101712"],["101712"]],
 ["18803","Stop 22 Moseley St - East side",-34.982515,138.513313,["101713"],["101713"]],
 ["18804","Stop 22 Moseley St - West side",-34.982608,138.513222,["101714"],["101714"]],
 ["18805","Stop 19A Portrush Rd - West side",-34.962225,138.644066,["101715"],["101715"]],
@@ -7653,4 +7661,4 @@
 ["19167","Stop 8 Ashwin Pde - North side",-34.914527,138.563781,["103515"],["103515"]],
 ["19173","Alexandrina Rd - Temp",-35.073236,138.858561,["103521"],["103521"]],
 ["19178","Stop School Junction Rd / Gamlin Ct",-35.047064,138.864398,["103579"],["103579"]]
-]}
+],"retired":["13341"]}

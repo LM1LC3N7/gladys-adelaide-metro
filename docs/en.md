@@ -160,6 +160,7 @@ a row the integration status says it too.
 | "Stop … is not in the Adelaide GTFS stop list"            | Check the 5-digit number on the sign. A brand new stop comes with the next version of the integration.                                                                                   |
 | "Adelaide GTFS did not answer well lately: next try in …" | Nothing to do: the integration tries again by itself at that time; the devices show 999 / `Unknown`.                                                                                     |
 | A stop stays at 999                                       | No departure coming (at night), or a route filter matching no route of the stop.                                                                                                         |
+| "Stop no longer served"                                   | The operator removed, moved or suspended this stop. Choose another one with "Find a stop"; the device works again by itself if the stop is served again.                                 |
 | Lines `Unknown` early on the first Sunday of April        | Nothing to do: during the repeated hour (02:00 to 03:00, end of daylight saving) the alerts cannot be told apart from a feed stuck an hour ago, so the lines stay `Unknown` until 03:00. |
 
 ## Privacy, data and licences
