@@ -137,3 +137,5 @@ trip_updates` (255 KB), `service_alerts` (80 KB), `vehicle_positions` and
 Next patch (review r3 minors): test the no-consistent-offset branch of alertsTimestamp; a clearer message than 'not updated for 60 min' during the repeated April hour.
 
 Next patch: the memory of a removed stop stays until the restart (src/scenes/triggers.js:83); a bus seen again just after it left starts its remaining thresholds; retry once an event Gladys refuses
+
+Next patch: a stop removed by the network must say so and leave the search (_lots/hors-lot/tables-perimees.md)
