@@ -23,6 +23,9 @@ the notes of the version's GitHub Release.
 - "Line status changed" starts, once, for a line that went down or came back while Adelaide Metro was not
   answering, or while its alerts were too old, at the first good read. Such an event was lost.
 - Gladys refusing the values for a moment (a restart) is no longer said to be a failure of Adelaide Metro.
+- A vehicle that left while Adelaide Metro was not answering is no longer announced when it answers again.
+- During a failure, the message of each line keeps the cause the failure started with. It changed at every
+  read, with its number of minutes.
 
 ## [0.1.3] - 2026-12-31
 

@@ -45,7 +45,7 @@ import { describeStop, formatRoutes, TransitousError } from '../api/transitous.j
 import { estimatedDailyRequests, hasApiKey, linesEnabled, parseStopEntry } from '../config.js';
 import { NETWORK } from '../network.js';
 import { getSuggestions } from './suggestions.js';
-import { forgetSceneReading, publishSceneEvents } from '../scenes/triggers.js';
+import { forgetSceneReading, missSceneReading, publishSceneEvents } from '../scenes/triggers.js';
 
 const logger = createLogger({ name: 'devices' });
 
@@ -176,6 +176,7 @@ export async function pollDevice(gladys, device, config) {
     reading = await blueprint.onPoll(gladys, config);
   } catch (err) {
     readFailed(blueprint.key, intervalMs);
+    missSceneReading(blueprint.key);
     // Gladys refused the states: the source did answer, nothing is down.
     if (err instanceof PublishError) recordReadSuccess(blueprint.key);
     else await publishOutage(gladys, blueprint, config, err);
@@ -183,7 +184,10 @@ export async function pollDevice(gladys, device, config) {
   }
   recordReadSuccess(blueprint.key);
   // A stop whose departures are unknown (src/devices/stop.js): nothing to share.
-  if (reading === undefined) return;
+  if (reading === undefined) {
+    missSceneReading(blueprint.key);
+    return;
+  }
   recordReading(blueprint.key, reading);
   await publishSceneEvents(
     gladys,
@@ -198,10 +202,11 @@ export async function pollDevice(gladys, device, config) {
  * Count a failed read and, once the device is in outage (src/devices/outage.js),
  * publish its "unknown" states: the last countdown or line status must not stay on
  * screen as if it were current. Every failed read of the outage says it again, for a
- * Gladys that missed them; the state cache keeps the unchanged ones. A long outage
- * drops the approaches a stop was following, so a bus is not announced minutes
- * late. The status of the lines is kept: one that changed meanwhile is still news at
- * the next good read. Never throws: the caller rethrows the read error.
+ * Gladys that missed them, with the first cause given; the state cache keeps the
+ * unchanged ones. A long outage drops the approaches a stop was following, so a bus is
+ * not announced minutes late. The status of the lines is kept: one that changed
+ * meanwhile is still news at the next good read. Never throws: the caller rethrows the
+ * read error.
  *
  * @param {object} gladys
  * @param {object} blueprint
@@ -209,7 +214,7 @@ export async function pollDevice(gladys, device, config) {
  * @param {Error} err
  */
 async function publishOutage(gladys, blueprint, config, err) {
-  const { entered, inOutage, long } = recordReadFailure(blueprint.key, err);
+  const { entered, inOutage, long, cause } = recordReadFailure(blueprint.key, err);
   if (!inOutage) return;
   if (entered) {
     logger.warn(`${blueprint.key}: no good read for a while, its values are published as unknown`);
@@ -217,7 +222,7 @@ async function publishOutage(gladys, blueprint, config, err) {
   if (long && blueprint.type === STOP_TYPE) forgetSceneReading(blueprint.key);
   if (typeof blueprint.outageStates !== 'function') return;
   try {
-    const updates = changedStates(blueprint.outageStates(gladys, config, err));
+    const updates = changedStates(blueprint.outageStates(gladys, config, cause));
     if (updates.length > 0) {
       await publishDeviceStates(gladys, blueprint.deviceExternalId(gladys), updates);
     }
