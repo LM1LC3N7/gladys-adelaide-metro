@@ -184,7 +184,7 @@ What holds the two sources together (same code as `gladys-rome-transit`):
   stopping short of their terminus), even once it is under way. Such a stop keeps its
   scheduled departure. `holesNotServed` is not set: a hole between two listed stops proves nothing.
 - **A stop listed twice** by a trip, the later call with the earlier time: that time is
-  wrong (`isOutOfOrder`; seen in Brisbane only).
+  wrong (`isOutOfOrder`; seen in Brisbane only), unless the two are one rank apart.
 - **The last stop a trip lists** is its terminus only when its `stop_sequence` is 999
   (`terminusSequence`: every terminus has it, and only them), the timetable is known there
   and has no departure of the trip. Without that number, a bus 30 minutes late at the last

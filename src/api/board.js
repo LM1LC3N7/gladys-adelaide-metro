@@ -241,7 +241,9 @@ function withoutCopies(stopTimes) {
 /**
  * Whether a call comes, by its time, before one the same trip makes earlier at the stop:
  * its time is wrong. Brisbane has listed the loop of a ferry twice, the second time "in
- * 1 minute" at every stop (2027-01-01). A day apart, they are two runs, undated.
+ * 1 minute" at every stop (2027-01-01). One rank apart, it is one call listed twice, and
+ * the soonest is the one that follows the bus (route 105, same day). A day apart, they
+ * are two runs, undated.
  */
 const isOutOfOrder = (call, calls) =>
   calls.some(
@@ -249,7 +251,7 @@ const isOutOfOrder = (call, calls) =>
       call.tripId &&
       sameTrip(call, other) &&
       !other.skipped &&
-      other.stopSequence < call.stopSequence &&
+      call.stopSequence - other.stopSequence > 1 &&
       other.time > call.time &&
       other.time - call.time < SAME_DAY_SECONDS,
   );

@@ -393,6 +393,10 @@ test('a stop listed again with a time before its own: the first call counts', as
   const twice = call(21, { stopSequence: 11 });
   const updates = [trip('A', [real]), trip('A', [twice])];
   assert.deepEqual(lines(await boardAt(updates, timetable)), ['A 21', 'B ~90']);
+  // One rank apart, it is one call: the sooner estimate follows the bus.
+  assert.deepEqual(await at(real, call(18, { stopSequence: 12 })), ['A 18', 'B ~90']);
+  assert.deepEqual(await at(call(18, { stopSequence: 12 }), real), ['A 18', 'B ~90']);
+  assert.deepEqual(await at(real, call(18, { stopSequence: 13 })), ['A 23', 'B ~90']);
   // The first call is left out by the vehicle: the second one is its next.
   const skipped = { ...real, scheduleRelationship: SKIPPED };
   assert.deepEqual(await at(skipped, call(12, { stopSequence: 25 })), ['A 12', 'B ~90']);
