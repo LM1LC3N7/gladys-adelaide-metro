@@ -28,8 +28,7 @@ the notes of the version's GitHub Release.
 
 ### Changed
 
-- A vehicle nobody can board at the stop (it ends its trip there, or only lets passengers off) is no
-  longer shown and no longer starts a scene. A stop where every trip ends now says "No upcoming departure" (999).
+- A vehicle that ends its trip at the stop is no longer shown and no longer starts a scene. A stop where every trip ends now says "No upcoming departure" (999).
 
 ### Added
 

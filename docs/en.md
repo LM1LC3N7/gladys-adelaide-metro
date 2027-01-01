@@ -59,8 +59,8 @@ are grey: "~12 min" means "scheduled in 12 minutes".
   even for a vehicle already on its way. The timetable of the stop completes it (grey,
   with a **~**). A vehicle shows once: as soon as it is tracked, its prediction replaces
   the scheduled time. A trip cancelled in the feed, a stop it skips and a vehicle seen
-  going by are not shown, nor is one nobody can board: it ends its trip at
-  the stop, or only lets passengers off.
+  going by are not shown, nor is one that ends its trip at
+  the stop.
   The regional coaches (LinkSA, Stateliner…), which the feed never has, are left out.
 - **A time marked ~ is not a promise**: the trip may have been cancelled, or the vehicle
   may have gone by early, without the feed saying so. A vehicle late to leave its first
@@ -163,8 +163,7 @@ a row the integration status says it too.
 - **Departure approaching**: a bus, train or tram **tracked live** gets under 1, 2, 3, 5, 10
   or 15 minutes. Example: "when the 281 is 5 minutes away, turn the hall light on".
   The scenes you already have keep working, without any change, except for a vehicle
-  nobody can board there (the end of its trip, or a stop to get off only): it is not shown
-  any more, and starts no scene.
+  that ends its trip at the stop: it is not shown any more, and starts no scene.
 - **Departure approaching (choice)**: the same, with one more choice, **Departures that
   count**. "Tracked live only", the initial setting, is the trigger above. "Also
   scheduled, not tracked" counts the times marked **~** too: the scene may then start for
