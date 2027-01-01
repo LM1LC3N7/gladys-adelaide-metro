@@ -143,3 +143,5 @@ trip_updates` (255 KB), `service_alerts` (80 KB), `vehicle_positions` and
 - **Known limits of the scheduled departures**: one may be a trip that does not run, when
   the feed says nothing of it. At the first read after a start, a vehicle that went by
   early while the feed no longer lists the stop may show until its scheduled time.
+
+Next patch: check in scripts/update-stops.mjs that the last stop of the trips still has the sequence 999 (src: terminusSequence); add tests for the surviving mutants of review-horaire-au-r1.md
