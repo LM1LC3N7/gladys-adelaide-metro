@@ -9,10 +9,12 @@ import {
   boardOf,
   fetchBoard,
   FEW_DEPARTURES,
+  REALTIME_DOWN,
   ROUTES_MISSING,
   TIMETABLE_MISSING,
   TIMETABLE_OUTDATED,
 } from '../src/api/board.js';
+import { clearPauses } from '../src/api/http.js';
 import { clearRealtimeCache } from '../src/api/realtime.js';
 import { clearTransitousCache, TIMETABLE_COUNT } from '../src/api/transitous.js';
 import { stopByCode } from '../src/api/stops.js';
@@ -327,6 +329,109 @@ test('a stop left out between two listed ones is not served, where the network s
   assert.deepEqual(await at(12), ['A ~9', 'B ~40']);
 });
 
+test('a bus late to leave its first stop is still to come at the next ones', async () => {
+  // No delay in the feed: the start, planned in 30 minutes, is expected in 34. This stop,
+  // planned in 32, is too far ahead to be listed.
+  const timetable = [
+    { minutes: 32, tripId: 'A' },
+    { minutes: 90, tripId: 'B' },
+  ];
+  const at = async (stopSequence, delay) => {
+    const first = call(34, { stopId: '999', stopSequence, delay });
+    return lines(await boardAt([trip('A', [first], { endsHere: true })], timetable));
+  };
+  assert.deepEqual(await at(1), ['A ~32', 'B ~90']);
+  // On its way, it has gone by; so has one that leaves from elsewhere (its start, planned
+  // after this stop).
+  assert.deepEqual(await at(7), ['B ~90']);
+  assert.deepEqual(await at(1, 1), ['B ~90']);
+  // Cancelled before it leaves.
+  const cancelled = { scheduleRelationship: CANCELED };
+  const start = call(34, { stopId: '999', stopSequence: 1 });
+  assert.deepEqual(lines(await boardAt([trip('A', [start], cancelled)], timetable)), ['B ~90']);
+});
+
+test('a bus that left late and went by does not come back', async () => {
+  const timetable = [
+    { minutes: 6, tripId: 'A' },
+    { minutes: 90, tripId: 'B' },
+  ];
+  const start = (minutes) => call(minutes, { stopId: '999', stopSequence: 1 });
+  const here = (minutes) => call(minutes, { stopSequence: 2 });
+  const next = (minutes) => call(minutes, { stopId: '998', stopSequence: 3 });
+  const at = async (minute, ...stops) =>
+    lines(await boardAt([trip('A', stops)], timetable, { at: minute * 60 }));
+  assert.deepEqual(await at(0, start(7)), ['A ~6', 'B ~90']);
+  assert.deepEqual(await at(1, start(3), here(4), next(8)), ['A 3', 'B ~89']);
+  // Gone by 2 minutes early: the feed follows it further, then no more.
+  assert.deepEqual(await at(5, next(8)), ['B ~85']);
+  assert.deepEqual(lines(await boardAt([], timetable, { at: 330 })), ['B ~84']);
+});
+
+test('a stop listed again with a time before its own: the first call counts', async () => {
+  const timetable = [
+    { minutes: 20, tripId: 'A' },
+    { minutes: 90, tripId: 'B' },
+  ];
+  const at = async (...calls) => lines(await boardAt([trip('A', calls)], timetable));
+  const real = call(23, { stopSequence: 11 });
+  const wrong = call(1, { stopSequence: 25 });
+  assert.deepEqual(await at(real, wrong), ['A 23', 'B ~90']);
+  assert.deepEqual(await at(wrong, real), ['A 23', 'B ~90'], 'in any order');
+  // A trip the timetable does not have: the wrong call is not taken for another bus.
+  assert.deepEqual(
+    lines(await boardAt([trip('X', [real, wrong])], [{ minutes: 2, tripId: 'C' }])),
+    ['C ~2', 'X 23'],
+  );
+  // Another trip, and the same call in two updates: nothing says which one is wrong.
+  const other = trip('X', [wrong]);
+  assert.deepEqual(lines(await boardAt([trip('A', [real]), other], timetable)), [
+    'X 1',
+    'A 23',
+    'B ~90',
+  ]);
+  const twice = call(21, { stopSequence: 11 });
+  const updates = [trip('A', [real]), trip('A', [twice])];
+  assert.deepEqual(lines(await boardAt(updates, timetable)), ['A 21', 'B ~90']);
+  // The first call is left out by the vehicle: the second one is its next.
+  const skipped = { ...real, scheduleRelationship: SKIPPED };
+  assert.deepEqual(await at(skipped, call(12, { stopSequence: 25 })), ['A 12', 'B ~90']);
+});
+
+test('a stop listed once more with a delay of days is no departure', async () => {
+  // The real call is gone, or is the end of the trip: only the wrong one is left.
+  const wrong = call(1, { stopSequence: 25, delay: 5769 });
+  const before = call(0.5, { stopId: '999', stopSequence: 16, delay: 0 });
+  const timetable = [{ minutes: 40, tripId: 'B' }];
+  assert.deepEqual(lines(await boardAt([trip('A', [before, wrong])], timetable)), ['B ~40']);
+});
+
+test('a real loop keeps its second call, and two runs of one trip their own', async () => {
+  const loop = [
+    { minutes: 5, tripId: 'A' },
+    { minutes: 30, tripId: 'A' },
+  ];
+  const first = call(7, { stopSequence: 3 });
+  const second = call(33, { stopSequence: 25 });
+  assert.deepEqual(lines(await boardAt([trip('A', [first, second])], loop)), ['A 7']);
+  const after = { at: 8 * 60 };
+  assert.deepEqual(lines(await boardAt([trip('A', [first, second])], loop, after)), ['A 25']);
+  assert.deepEqual(lines(await boardAt([trip('A', [second])], loop, after)), ['A 25']);
+  // Tomorrow's run, undated, is listed from its start: today's is still to come.
+  const undated = { startDate: undefined };
+  const runs = [
+    trip('A', [call(10, { stopSequence: 25 })], undated),
+    trip('A', [call(24 * 60, { stopSequence: 3 })], undated),
+  ];
+  assert.deepEqual(lines(await boardAt(runs, [])), ['A 10']);
+  // Two buses nobody names are two buses.
+  const nameless = [
+    trip(undefined, [call(23, { stopSequence: 11 })]),
+    trip(undefined, [call(1, { stopSequence: 25 })]),
+  ];
+  assert.equal((await boardAt(nameless, [])).departures.length, 2);
+});
+
 test('the planned time counts, not the delay of the bus: a late one is still to come', async () => {
   // 10 minutes late: its next stop is planned before this one, in the feed after it.
   const timetable = [{ minutes: 5, tripId: 'A' }];
@@ -408,6 +513,27 @@ test('a stop to alight only: no departure, from either source', async () => {
     { minutes: 12, tripId: 'C' },
   ];
   assert.deepEqual(lines(await boardAt([trip('A', [call(5)])], alight)), ['C ~12']);
+});
+
+test('where every terminus has the same number, a late bus is not taken for a loop', async (t) => {
+  const { terminusSequence } = NETWORK.realtime;
+  t.after(() => Object.assign(NETWORK.realtime, { terminusSequence }));
+  // 30 minutes late, without a delay, and the feed lists the trip no further.
+  const timetable = [
+    { minutes: -18, tripId: 'A' },
+    { minutes: 90, tripId: 'B' },
+  ];
+  const at = async (stopSequence) => {
+    const calls = [call(10, { stopId: '999', stopSequence: 52 }), call(12, { stopSequence })];
+    return lines(await boardAt([trip('A', calls, { endsHere: true })], timetable));
+  };
+  // So it is here (src/network.js).
+  assert.deepEqual(await at(53), ['A 12', 'B ~90']);
+  // The terminus: a loop back where it started. Not numbered: nothing tells it.
+  assert.deepEqual(await at(999), ['B ~90']);
+  assert.deepEqual(await at(undefined), ['B ~90']);
+  NETWORK.realtime.terminusSequence = undefined;
+  assert.deepEqual(await at(53), ['B ~90']);
 });
 
 test('a loop leaves once: its arrival back is not its departure', async () => {
@@ -942,6 +1068,31 @@ test('a filtered stop with unnamed routes is uncertain, never "no departure"', a
   assert.deepEqual([all.departures[0].route, all.incomplete], ['', null]);
 });
 
+test('without the feed, an incomplete timetable is said to be incomplete', async (t) => {
+  t.after(clearPauses);
+  const noteOf = async (more) => {
+    clearPauses();
+    clearTransitousCache();
+    restoreFetch();
+    const own = { minutes: 5, tripId: 'A', routeId: '281', shortName: '281' };
+    stubFetch({
+      [FEED]: { status: 503, body: '' },
+      [TIMETABLE]: stopTimesPayload(NOW_MS, [own, ...more]),
+    });
+    const board = await fetchBoard(
+      config,
+      { id: STOP, routes: ['281'] },
+      { now: NOW_MS, mono: 1_000_000 },
+    );
+    assert.deepEqual(lines(board), ['A ~5']);
+    return board.realtimeDown.note;
+  };
+  assert.equal(await noteOf([]), REALTIME_DOWN.failing);
+  // A departure nobody names may be one of the route asked for.
+  const unnamed = { minutes: 9, tripId: 'Q', routeId: '99999', shortName: '' };
+  assert.equal(await noteOf([unnamed]), REALTIME_DOWN.partial);
+});
+
 test('a rare route at a busy stop is looked for further ahead', async () => {
   // A hundred departures an answer, one a minute; the 288 comes in the third.
   const calls = [];
@@ -952,7 +1103,9 @@ test('a rare route at a busy stop is looked for further ahead', async () => {
       from * 60_000,
       Array.from({ length: TIMETABLE_COUNT }, (_, index) => {
         const at = calls.at(-1) + index;
-        const rare = at === 200 ? { routeId: '288', shortName: '288' } : {};
+        // One has just left: it is not the next one.
+        const isRare = at === 200 || at === -10;
+        const rare = isRare ? { routeId: '288', shortName: '288' } : {};
         return { minutes: index, tripId: `T${at}`, ...rare };
       }),
     );

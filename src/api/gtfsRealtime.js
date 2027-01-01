@@ -228,12 +228,24 @@ const DAY_SECONDS = 24 * 60 * 60;
  */
 const withinADay = (delay) => delay - Math.round(delay / DAY_SECONDS) * DAY_SECONDS;
 
-/** StopTimeEvent -> `{ time, delay }`, either possibly undefined. */
+/**
+ * Further out than that day, the time is not one of this trip: a Brisbane ferry was
+ * followed on its next trip under the same trip_id, all its stops "in 1 minute", with
+ * delays of four days (2027-01-01).
+ * @param {number} delay in seconds
+ */
+const isOfAnotherTrip = (delay) => Math.abs(Math.round(delay / DAY_SECONDS)) > 1;
+
+/**
+ * StopTimeEvent -> `{ time, delay }`, either possibly undefined; `foreign`: of another trip.
+ */
 function readStopTimeEvent(reader) {
   const event = {};
   forEachField(reader, (field, wire) => {
     if (field === 1 && wire === WIRE.VARINT) {
-      event.delay = withinADay(reader.readSignedVarint());
+      const delay = reader.readSignedVarint();
+      event.delay = withinADay(delay);
+      if (isOfAnotherTrip(delay)) event.foreign = true;
     } else if (field === 2 && wire === WIRE.VARINT) {
       event.time = reader.readSignedVarint();
     } else {
@@ -359,14 +371,19 @@ function hasVehicleId(reader) {
   return named;
 }
 
+/** The `stop_sequence` of the start of a trip: 1 in the whole GTFS, 0 in some others. */
+const FIRST_SEQUENCE = 1;
+
 /**
  * One TripUpdate: its trip, and the updates of the watched stops only, those of
  * the last stop it lists marked `lastListed`: the terminus as a rule, but a feed
  * may stop short of it (src/api/board.js decides). `nextScheduled` is the
  * timetable time of the first stop it lists: the next stop, for a feed that drops
  * the stops behind the vehicle, and `lastScheduled` the one of the last stop it gives a
- * time to. First and last by `stop_sequence`: Barrie lists some trips from their middle,
- * the start at the end. `vehicle`: a vehicle sends the
+ * time to. `notLeft`: that first stop is the start of the trip, whose timetable time
+ * the feed does not say (no `delay`): no stop is behind the vehicle. First and last by
+ * `stop_sequence`: Barrie lists some trips from their middle, the start at the end.
+ * An update of another trip (`isOfAnotherTrip`) is left out. `vehicle`: a vehicle sends the
  * update, by its id (the copy some feeds send of a trip at its schedule has an empty
  * descriptor). The trip descriptor may come after the stop time
  * updates on the wire (protobuf does not order fields), so the matching updates
@@ -386,6 +403,7 @@ function readTripUpdate(reader, stopIds) {
   let firstSequence = Infinity;
   let nextScheduled;
   let lastScheduled;
+  let notLeft = false;
   forEachField(reader, (field, wire) => {
     if (field === 1 && wire === WIRE.LENGTH_DELIMITED) {
       trip = readTripDescriptor(reader.readMessage());
@@ -402,6 +420,8 @@ function readTripUpdate(reader, stopIds) {
     if (field === 2 && wire === WIRE.LENGTH_DELIMITED) {
       const message = reader.readMessage();
       const { stopId, stopSequence } = peekStop(message);
+      const update = readStopTimeUpdate(message);
+      if (update.arrival?.foreign || update.departure?.foreign) return true;
       // Without a sequence, the order of the feed.
       const isLast = stopSequence === undefined || stopSequence >= lastSequence;
       if (isLast) {
@@ -410,14 +430,15 @@ function readTripUpdate(reader, stopIds) {
         lastSequence = stopSequence ?? lastSequence;
       }
       const isFirst = nextScheduled === undefined || stopSequence < firstSequence;
-      const scheduled = isFirst || isLast ? scheduledTimeOf(message) : undefined;
+      const scheduled = scheduledTime(update.departure) ?? scheduledTime(update.arrival);
       if (isFirst && scheduled !== undefined) {
         nextScheduled = scheduled;
         firstSequence = stopSequence ?? firstSequence;
+        const { delay } = update.departure?.time ? update.departure : update.arrival;
+        notLeft = stopSequence <= FIRST_SEQUENCE && delay === undefined;
       }
       if (isLast) lastScheduled = scheduled ?? lastScheduled;
       if (stopId !== undefined && stopIds.has(stopId)) {
-        const update = readStopTimeUpdate(message);
         const before = updates.at(-1);
         const leaves = update.departure?.time ? update.departure : update.arrival;
         if (
@@ -446,6 +467,7 @@ function readTripUpdate(reader, stopIds) {
     })),
     nextScheduled,
     lastScheduled,
+    notLeft,
     vehicle,
   };
 }
@@ -456,12 +478,6 @@ function readTripUpdate(reader, stopIds) {
  */
 export function scheduledTime(event) {
   return event?.time ? event.time - (event.delay ?? 0) : undefined;
-}
-
-/** The timetable time of a StopTimeUpdate, its cursor left where it was. */
-function scheduledTimeOf(message) {
-  const update = readStopTimeUpdate(new Reader(message.buffer, message.pos, message.end));
-  return scheduledTime(update.departure) ?? scheduledTime(update.arrival);
 }
 
 /** FeedEntity -> its trip update, when it carries one that matters. */
@@ -502,7 +518,7 @@ function readEntity(reader, stopIds) {
  *   }[],
  *   runs: { tripId: string, startDate: string | undefined, startTime: string | undefined,
  *     cancelled: boolean, nextScheduled: number | undefined,
- *     lastScheduled: number | undefined }[],
+ *     lastScheduled: number | undefined, notLeft: boolean }[],
  * }} the feed timestamp (POSIX seconds), the trip updates of the whole feed, the
  *   matching stop times, and every trip the feed names, calling at a watched stop
  *   or not
@@ -556,6 +572,7 @@ export function decodeTripUpdates(buffer, watchedStopIds) {
             relationship === TRIP_SCHEDULE_RELATIONSHIP.DELETED,
           nextScheduled: tripUpdate.nextScheduled,
           lastScheduled: tripUpdate.lastScheduled,
+          notLeft: tripUpdate.notLeft,
         });
       }
       for (const update of tripUpdate?.updates ?? []) {

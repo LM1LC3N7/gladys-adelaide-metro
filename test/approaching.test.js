@@ -453,3 +453,15 @@ test('a scene made before the choice runs once per bus and mark, tracked live on
   // the events of both kinds.
   assert.equal(runs({ key: DEPARTURE_APPROACHING_TRACKING, fields: stored }), 3);
 });
+
+test('a stop listed twice, the second time at a wrong time, starts its scenes once, on time', async () => {
+  const { board } = follower();
+  const timetable = [{ minutes: 20, tripId: 'A' }];
+  const real = call(23, { stopSequence: 11 });
+  const wrong = (minutes) => call(minutes, { stopSequence: 25 });
+  const read = (at, ...calls) => board(at, [trip('A', calls)], timetable);
+  assert.deepEqual(await read(0, real), []);
+  assert.deepEqual(await read(1, real, wrong(2)), []);
+  assert.deepEqual(await read(17, real, wrong(18)), ['all:10', 'all:15', 'live:10', 'live:15']);
+  assert.deepEqual(await read(19, real), ['all:5', 'live:5']);
+});

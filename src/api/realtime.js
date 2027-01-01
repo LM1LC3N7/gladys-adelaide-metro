@@ -73,7 +73,7 @@ export class RealtimeApiError extends Error {
 /** What a stop says of a feed that failed without an explanation of its own. */
 export const NOT_ANSWERING_MESSAGE = {
   en: `The ${NETWORK.operator} real-time feed is not answering right now.`,
-  fr: `Le flux temps réel de ${NETWORK.operator} ne répond pas pour l’instant.`,
+  fr: `Le flux temps réel ${NETWORK.operator} ne répond pas pour l’instant.`,
 };
 
 export const MISSING_KEY_MESSAGE = {

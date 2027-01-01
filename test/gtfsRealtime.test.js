@@ -459,6 +459,7 @@ test('every trip is told with its day, its state and the ends of what it lists',
       cancelled: false,
       nextScheduled: NOW + 180,
       lastScheduled: NOW + 540,
+      notLeft: false,
     },
     ...['B', 'C'].map((tripId) => ({
       tripId,
@@ -467,6 +468,7 @@ test('every trip is told with its day, its state and the ends of what it lists',
       cancelled: true,
       nextScheduled: undefined,
       lastScheduled: undefined,
+      notLeft: false,
     })),
   ]);
   assert.equal(decodeTripUpdates(feed, []).tripCount, 3);
@@ -520,6 +522,73 @@ test('a delay counted from the wrong day is put back on the right one', () => {
     [90, 90, 90, -600, 43_000, undefined],
   );
   assert.equal(runs[0].nextScheduled, NOW + 510);
+});
+
+test('a trip whose start is still listed, without a delay, has not left', () => {
+  const notLeft = (...stopTimeUpdates) =>
+    decodeTripUpdates(
+      encodeFeed({ entities: [{ tripUpdate: { trip: { tripId: 'A' }, stopTimeUpdates } }] }),
+      [],
+    ).runs[0].notLeft;
+  const at = (stopSequence, delay) => ({
+    stopId: '9',
+    stopSequence,
+    departure: { time: NOW + 600, delay },
+  });
+  assert.equal(notLeft(at(1), at(2)), true);
+  assert.equal(notLeft(at(0), at(1)), true, 'numbered from 0');
+  assert.equal(notLeft(at(2), at(1)), true, 'in any order');
+  assert.equal(notLeft({ stopId: '9', stopSequence: 1, arrival: { time: NOW } }), true);
+  assert.equal(notLeft(at(2), at(3)), false, 'on its way');
+  assert.equal(notLeft(at(undefined)), false, 'not numbered');
+  // The feed says how late it is: the timetable time of the start is known.
+  assert.equal(notLeft(at(1, 240)), false);
+  assert.equal(notLeft(at(1, 0)), false);
+  assert.equal(notLeft({ stopId: '9', stopSequence: 1, arrival: { time: NOW, delay: 0 } }), false);
+});
+
+test('a stop with a delay of days is one of another trip: left out', () => {
+  // The Brisbane F1 on 2027-01-01: its loop, then the next one under the same trip_id.
+  const DAY = 86_400;
+  const at = (stopId, stopSequence, minutes, delay) => ({
+    stopId,
+    stopSequence,
+    departure: { time: NOW + minutes * 60, delay },
+  });
+  const end = { stopId: '9', stopSequence: 18, arrival: { time: NOW + 1260, delay: 780 } };
+  const again = (event) => ({
+    stopId: '9',
+    stopSequence: 18,
+    [event]: { time: NOW, delay: 4 * DAY },
+  });
+  const feed = encodeFeed({
+    entities: [
+      {
+        tripUpdate: {
+          trip: { tripId: 'A' },
+          stopTimeUpdates: [
+            again('arrival'),
+            // It waits there: the planned time is the one it leaves at.
+            { ...at('8', 17, 2, -60), arrival: { time: NOW, delay: -60 } },
+            end,
+            again('departure'),
+            at('8', 31, 1, -2 * DAY),
+          ],
+          endsHere: true,
+        },
+      },
+    ],
+  });
+  const { stopTimes, runs } = decodeTripUpdates(feed, ['8', '9']);
+  assert.deepEqual(
+    stopTimes.map((one) => [one.stopId, one.stopSequence, one.lastListed]),
+    [
+      ['8', 17, false],
+      ['9', 18, true],
+    ],
+  );
+  assert.equal(stopTimes[1].arrival.time, NOW + 1260);
+  assert.deepEqual([runs[0].nextScheduled, runs[0].lastScheduled], [NOW + 180, NOW + 480]);
 });
 
 test('a stop listed twice in a row is one stay, two stops in a row are two', () => {

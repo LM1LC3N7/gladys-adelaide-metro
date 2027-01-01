@@ -177,12 +177,18 @@ What holds the two sources together (same code as `gladys-rome-transit`):
 - **A scheduled departure is hidden** when its run is cancelled, skips the stop, is
   followed past it, or was given here a time that is now over (`lastSeen`).
 - **A stop the feed does not list** is judged by its planned time: before the first one
-  listed, the vehicle has gone by; after the last one, the feed does not say yet. The feed
-  gives about 30 minutes of a trip (median 26 on 2026-12-31, 166 trips of 310 stopping
-  short of their terminus), even once it is under way: such a stop keeps its scheduled
-  departure. `holesNotServed` is not set: a hole between two listed stops proves nothing.
-- **The last stop a trip lists** is its terminus only when the timetable is known there and
-  has no departure of the trip.
+  listed, the vehicle has gone by, unless that one is the start of the trip (`notLeft`).
+  The feed has no `delay`, so the time of the first one is the expected one: a bus late to
+  leave would hide the next stops (2027-01-01). After the last one, the feed does not say
+  yet: it gives about 30 minutes of a trip (median 26 on 2026-12-31, 166 trips of 310
+  stopping short of their terminus), even once it is under way. Such a stop keeps its
+  scheduled departure. `holesNotServed` is not set: a hole between two listed stops proves nothing.
+- **A stop listed twice** by a trip, the later call with the earlier time: that time is
+  wrong (`isOutOfOrder`; seen in Brisbane only).
+- **The last stop a trip lists** is its terminus only when its `stop_sequence` is 999
+  (`terminusSequence`: every terminus has it, and only them), the timetable is known there
+  and has no departure of the trip. Without that number, a bus 30 minutes late at the last
+  stop listed (route 801, 2027-01-01) was taken for a loop back at its start, and hidden.
 - **Regional coaches**: Transitous also gives the departures of LinkSA, Stateliner… at 114
   stops of the table. The feed never has them: left out (`NETWORK.ownDeparture`).
 - **What is unknown is said** (`incomplete`, or an error with a `userMessage`), never "no

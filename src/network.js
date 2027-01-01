@@ -208,6 +208,11 @@ export const NETWORK = {
      * keeps its scheduled departure.
      */
     timetableBackup: true,
+    /**
+     * The `stop_sequence` of every terminus (GTFS of 2027-01-01: 45,396 trips of 45,397, no
+     * other stop has it). The feed stops short of it, and gives no `delay`.
+     */
+    terminusSequence: 999,
     /** The service alerts are rebuilt every 5 minutes: never read faster. */
     alertsRebuildMs: 5 * 60_000,
     /**

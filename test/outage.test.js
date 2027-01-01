@@ -531,6 +531,39 @@ test('a stop number that does not exist is no outage: the device says to check i
   assert.doesNotMatch(describeStatus(gladys, settings).message.fr, /prochain essai/);
 });
 
+test('an unknown stop does not hide that every other device is down', async () => {
+  const settings = normalizeConfig({ stops: '13294, 99999', language: 'fr', max_departures: 1 });
+  const gladys = createdGladys();
+  gladys.devices = [
+    gladys.devices.find(({ external_id: id }) => id === STOP_ID),
+    {
+      external_id: 'transit-stop:99999',
+      name: 'Typo',
+      params: [
+        { name: 'stop_code', value: '99999' },
+        { name: 'routes', value: '' },
+      ],
+    },
+  ];
+  for (let i = 0; i < OUTAGE_POLLS; i += 1) recordReadFailure(STOP_ID, undefined, i * MINUTE);
+  assert.deepEqual(outageOf([STOP_ID]).keys, [STOP_ID]);
+  const { connected, message } = describeStatus(gladys, settings);
+  assert.equal(connected, false);
+  assert.match(message.fr, /Tous les appareils/);
+});
+
+test('the status line is refreshed when the real time goes or comes back, not at each read', () => {
+  let told = 0;
+  setOutageListener(() => {
+    told += 1;
+  });
+  const after = (down) => {
+    recordRealtimeDown('stop', down);
+    return told;
+  };
+  assert.deepEqual([undefined, {}, {}, undefined, undefined].map(after), [0, 1, 1, 2, 2]);
+});
+
 test('a removed stop is no outage, however long', async () => {
   const settings = normalizeConfig({ stops: '13341', language: 'fr', max_departures: 1 });
   const id = 'transit-stop:13341';

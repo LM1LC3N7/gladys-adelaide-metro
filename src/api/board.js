@@ -238,7 +238,36 @@ function withoutCopies(stopTimes) {
   return stopTimes.filter((one) => one.vehicle || !told.some((other) => sameCall(one, other)));
 }
 
-/** The calls of the feed at a stop, in the order of the feed. */
+/**
+ * Whether a call comes, by its time, before one the same trip makes earlier at the stop:
+ * its time is wrong. Brisbane has listed the loop of a ferry twice, the second time "in
+ * 1 minute" at every stop (2027-01-01). A day apart, they are two runs, undated.
+ */
+const isOutOfOrder = (call, calls) =>
+  calls.some(
+    (other) =>
+      call.tripId &&
+      sameTrip(call, other) &&
+      !other.skipped &&
+      other.stopSequence < call.stopSequence &&
+      other.time > call.time &&
+      other.time - call.time < SAME_DAY_SECONDS,
+  );
+
+/**
+ * Whether the last stop a trip lists may be its terminus. Where the GTFS numbers every
+ * terminus the same (`NETWORK.realtime.terminusSequence`), any other number is one more
+ * stop on the way: a bus half an hour late there is no loop back where it started.
+ */
+function mayEnd({ lastListed, stopSequence }) {
+  const terminus = NETWORK.realtime?.terminusSequence;
+  return lastListed && (!terminus || !stopSequence || stopSequence === terminus);
+}
+
+/**
+ * The calls of the feed at a stop, in the order of the feed; one out of order is left
+ * without its time.
+ */
 function callsAt(feed, stop) {
   const ids = new Set(stopByCode(stop.id)?.ids ?? []);
   const here = withoutCopies(feed.stopTimes.filter(({ stopId }) => ids.has(stopId)));
@@ -252,7 +281,7 @@ function callsAt(feed, stop) {
     const label = labelOf(stopTime);
     if (label) named.set(stopTime.tripId, label);
   }
-  return here.map((stopTime) => {
+  const calls = here.map((stopTime) => {
     const event = eventOf(stopTime);
     return {
       ...stopTime,
@@ -260,6 +289,7 @@ function callsAt(feed, stop) {
       time: event?.time || undefined,
       delay: event?.delay,
       skipped: isSkipped(stopTime),
+      lastListed: mayEnd(stopTime),
       // A trip cancelled in one update is cancelled in its twin too (some feeds
       // send a trip twice, the cancellation on one of them only).
       cancelled:
@@ -267,6 +297,7 @@ function callsAt(feed, stop) {
         feed.runs.some((run) => run.cancelled && sameTrip(run, stopTime)),
     };
   });
+  return calls.map((call) => (isOutOfOrder(call, calls) ? { ...call, time: undefined } : call));
 }
 
 /** The most calls of one run at a stop that are put in order. */
@@ -547,18 +578,20 @@ export function boardOf(feed, timetable, stop, nowSeconds) {
     const run = runKey(entry);
     if (entry.cancelled || !entry.boarding || given.has(entry) || followed.has(run)) continue;
     // Listed no more and planned before the first stop listed, the stop is behind the
-    // vehicle. Planned after the last one, the feed does not say yet. In between, a trip
-    // listed without it does not serve it, with a feed that leaves out no other
-    // (`NETWORK.realtime.holesNotServed`): a train sent to another platform.
-    const passed = (run, first, last) => {
+    // vehicle, unless it has not left (`notLeft`): late to leave, it is expected at its
+    // start after the planned time of the next stops. Planned after the last one, the
+    // feed does not say yet. In between, a trip listed without it does not serve it,
+    // with a feed that leaves out no other (`NETWORK.realtime.holesNotServed`): a train
+    // sent to another platform.
+    const passed = (run, first, last, notLeft) => {
       const between = NETWORK.realtime?.holesNotServed && scheduled < last - SAME_MINUTE_SECONDS;
-      if (!(scheduled <= first || between)) return false;
+      if (notLeft || !(scheduled <= first || between)) return false;
       return !calls.some((call) => sameTrip(call, run));
     };
     const gone = feed.runs.some(
-      ({ cancelled, nextScheduled, lastScheduled, ...known }) =>
+      ({ cancelled, nextScheduled, lastScheduled, notLeft, ...known }) =>
         sameRun(known, entry, nowSeconds) &&
-        (cancelled || passed(known, nextScheduled, lastScheduled)),
+        (cancelled || passed(known, nextScheduled, lastScheduled, notLeft)),
     );
     if (gone || seen.get(callKey(entry)) <= nowSeconds) continue;
     // Past its time by the same grace as a tracked one, then its next call.
